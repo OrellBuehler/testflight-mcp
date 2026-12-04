@@ -84,8 +84,10 @@ pub fn register(r: &mut Registry, ctx: &Ctx) {
                 .set("limit", 10);
             let app_path = format!("/apps/{id}");
             let info_path = format!("/apps/{id}/appInfos");
-            let app = ctx.client.get(&app_path, &app_params).await;
-            let infos = ctx.client.get(&info_path, &info_params).await;
+            let (app, infos) = tokio::join!(
+                ctx.client.get(&app_path, &app_params),
+                ctx.client.get(&info_path, &info_params)
+            );
             let (app, infos) = (app?, infos?);
             let included = included_of(&infos);
             let entries: Vec<&Value> = match infos.get("data") {

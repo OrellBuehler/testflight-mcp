@@ -61,6 +61,12 @@ const locs = (rows) => ({
 export default [
   call("get_app_info", {}),
   call("get_app_info", { app_id: 1 }),
+  call(
+    "get_app_info",
+    { app_id: "APP1" },
+    [get("/apps/APP1", json(appRes)), get("/apps/APP1/appInfos", json(appInfos))],
+    { unordered: true },
+  ),
 
   call("list_app_categories", {}, [get("/appCategories", json(categories()))]),
   call("list_app_categories", { platform: "MAC_OS" }, [
