@@ -1681,7 +1681,6 @@ dependencies = [
  "md-5",
  "p256",
  "percent-encoding",
- "rand_core",
  "reqwest",
  "rmcp",
  "rustls",

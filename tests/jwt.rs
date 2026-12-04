@@ -5,18 +5,15 @@ use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use p256::ecdsa::signature::Verifier;
 use p256::ecdsa::{Signature, SigningKey, VerifyingKey};
-use p256::pkcs8::{EncodePrivateKey, LineEnding};
-use rand_core::OsRng;
+use p256::pkcs8::DecodePrivateKey;
 use serde_json::Value;
 use testflight_mcp::asc::jwt::{AscAuth, create_token_provider, create_token_provider_with_clock};
 
+const FIXTURE_KEY: &str = include_str!("fixtures/test-only-ec-private-key.pem");
+
 fn pem() -> (SigningKey, String) {
-    let key = SigningKey::random(&mut OsRng);
-    let pem = key
-        .to_pkcs8_pem(LineEnding::LF)
-        .map(|p| p.to_string())
-        .unwrap_or_default();
-    (key, pem)
+    let key = SigningKey::from_pkcs8_pem(FIXTURE_KEY).unwrap();
+    (key, FIXTURE_KEY.to_string())
 }
 
 fn auth(pem: &str) -> AscAuth {
