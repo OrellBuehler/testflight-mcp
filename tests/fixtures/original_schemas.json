@@ -1,0 +1,318 @@
+{
+  "update_beta_app_review_detail": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "type": "object",
+    "properties": {
+      "app_id": {
+        "type": "string",
+        "description": "App Store Connect app ID"
+      },
+      "contact_first_name": {
+        "description": "Review contact first name",
+        "type": ["string", "null"]
+      },
+      "contact_last_name": {
+        "description": "Review contact last name",
+        "type": ["string", "null"]
+      },
+      "contact_phone": {
+        "description": "Review contact phone number with country code, e.g. '+41 44 123 45 67'",
+        "type": ["string", "null"]
+      },
+      "contact_email": {
+        "description": "Review contact email",
+        "type": ["string", "null"]
+      },
+      "demo_account_required": {
+        "description": "Whether reviewers need a demo account to sign in",
+        "type": "boolean"
+      },
+      "demo_account_name": {
+        "description": "Demo account user name",
+        "type": ["string", "null"]
+      },
+      "demo_account_password": {
+        "description": "Demo account password (write-only, never returned)",
+        "type": ["string", "null"]
+      },
+      "notes": {
+        "description": "Notes for the beta reviewer",
+        "anyOf": [
+          {
+            "type": "string",
+            "maxLength": 4000
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": ["app_id"]
+  },
+  "set_beta_app_localization": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "type": "object",
+    "properties": {
+      "app_id": {
+        "type": "string",
+        "description": "App Store Connect app ID"
+      },
+      "locale": {
+        "type": "string",
+        "description": "Locale, e.g. 'en-US'"
+      },
+      "description": {
+        "description": "Beta app description shown to testers (max 4000 chars)",
+        "anyOf": [
+          {
+            "type": "string",
+            "maxLength": 4000
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "feedback_email": {
+        "description": "Email address tester feedback is sent to",
+        "type": ["string", "null"]
+      },
+      "marketing_url": {
+        "description": "Marketing URL",
+        "type": ["string", "null"]
+      },
+      "privacy_policy_url": {
+        "description": "Privacy policy URL",
+        "type": ["string", "null"]
+      },
+      "tv_os_privacy_policy": {
+        "description": "Privacy policy text for tvOS, where a URL cannot be opened",
+        "type": ["string", "null"]
+      }
+    },
+    "required": ["app_id", "locale"]
+  },
+  "enable_capability": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "type": "object",
+    "properties": {
+      "bundle_id_id": {
+        "type": "string",
+        "description": "Bundle ID resource id (from list_bundle_ids)"
+      },
+      "capability_type": {
+        "type": "string",
+        "enum": [
+          "ICLOUD",
+          "IN_APP_PURCHASE",
+          "GAME_CENTER",
+          "PUSH_NOTIFICATIONS",
+          "WALLET",
+          "INTER_APP_AUDIO",
+          "MAPS",
+          "ASSOCIATED_DOMAINS",
+          "PERSONAL_VPN",
+          "APP_GROUPS",
+          "HEALTHKIT",
+          "HOMEKIT",
+          "WIRELESS_ACCESSORY_CONFIGURATION",
+          "APPLE_PAY",
+          "DATA_PROTECTION",
+          "SIRIKIT",
+          "NETWORK_EXTENSIONS",
+          "MULTIPATH",
+          "HOT_SPOT",
+          "NFC_TAG_READING",
+          "CLASSKIT",
+          "AUTOFILL_CREDENTIAL_PROVIDER",
+          "ACCESS_WIFI_INFORMATION",
+          "NETWORK_CUSTOM_PROTOCOL",
+          "COREMEDIA_HLS_LOW_LATENCY",
+          "SYSTEM_EXTENSION_INSTALL",
+          "USER_MANAGEMENT",
+          "APPLE_ID_AUTH"
+        ],
+        "description": "Capability to enable"
+      },
+      "settings": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string",
+              "enum": [
+                "ICLOUD_VERSION",
+                "DATA_PROTECTION_PERMISSION_LEVEL",
+                "APPLE_ID_AUTH_APP_CONSENT"
+              ]
+            },
+            "options": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "enum": [
+                      "XCODE_5",
+                      "XCODE_6",
+                      "COMPLETE_PROTECTION",
+                      "PROTECTED_UNLESS_OPEN",
+                      "PROTECTED_UNTIL_FIRST_USER_AUTH",
+                      "PRIMARY_APP_CONSENT"
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["key"]
+              }
+            }
+          },
+          "required": ["key"]
+        },
+        "description": "Capability settings as Apple expects them, e.g. iCloud with CloudKit: [{ key: 'ICLOUD_VERSION', options: [{ key: 'XCODE_6', enabled: true }] }] (XCODE_6 is the portal's 'Include CloudKit support' option, XCODE_5 the legacy one); Data Protection: [{ key: 'DATA_PROTECTION_PERMISSION_LEVEL', options: [{ key: 'COMPLETE_PROTECTION', enabled: true }] }]. Capabilities without settings (e.g. PUSH_NOTIFICATIONS) need none."
+      }
+    },
+    "required": ["bundle_id_id", "capability_type"]
+  },
+  "update_age_rating_declaration": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "type": "object",
+    "properties": {
+      "declaration_id": {
+        "type": "string",
+        "description": "ageRatingDeclaration ID (from get_app_info)"
+      },
+      "attributes": {
+        "type": "object",
+        "propertyNames": {
+          "type": "string"
+        },
+        "additionalProperties": {},
+        "description": "Questionnaire answers to set"
+      }
+    },
+    "required": ["declaration_id", "attributes"]
+  },
+  "get_notarization_log": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "type": "object",
+    "properties": {
+      "submission_id": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+        "description": "Notarization submission ID (from submit_for_notarization)"
+      }
+    },
+    "required": ["submission_id"]
+  },
+  "add_beta_tester": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "type": "object",
+    "properties": {
+      "email": {
+        "type": "string",
+        "description": "Tester email address"
+      },
+      "first_name": {
+        "type": "string"
+      },
+      "last_name": {
+        "type": "string"
+      },
+      "group_ids": {
+        "minItems": 1,
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Beta group IDs to add the tester to (from list_beta_groups)"
+      }
+    },
+    "required": ["email", "group_ids"]
+  },
+  "upload_app_screenshots": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "type": "object",
+    "properties": {
+      "localization_id": {
+        "type": "string",
+        "description": "App Store version localization ID (from list_app_store_version_localizations)"
+      },
+      "display_type": {
+        "type": "string",
+        "description": "Screenshot display type, e.g. APP_IPHONE_67, APP_IPHONE_65, APP_IPAD_PRO_3GEN_129, APP_WATCH_ULTRA"
+      },
+      "file_paths": {
+        "minItems": 1,
+        "maxItems": 10,
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Paths of the .png/.jpg/.jpeg files inside ASC_UPLOAD_DIR (absolute, or relative to it), in display order"
+      },
+      "replace_existing": {
+        "description": "Delete the set's previous screenshots once the new ones are uploaded (default: false)",
+        "type": "boolean"
+      },
+      "delete_first": {
+        "description": "Only with replace_existing, when old and new screenshots together exceed 10: delete just enough of the previous screenshots before uploading to make room. Those are lost if an upload then fails (default: false)",
+        "type": "boolean"
+      }
+    },
+    "required": ["localization_id", "display_type", "file_paths"]
+  },
+  "reply_to_customer_review": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "type": "object",
+    "properties": {
+      "review_id": {
+        "type": "string",
+        "description": "Customer review ID (from list_customer_reviews)"
+      },
+      "response_body": {
+        "type": "string",
+        "minLength": 1,
+        "description": "The reply text, in the reviewer's language"
+      }
+    },
+    "required": ["review_id", "response_body"]
+  },
+  "update_app_info_localization": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "type": "object",
+    "properties": {
+      "app_info_id": {
+        "type": "string",
+        "description": "appInfo ID (from get_app_info)"
+      },
+      "locale": {
+        "type": "string",
+        "description": "Locale, e.g. 'en-US' or 'de-DE'"
+      },
+      "name": {
+        "description": "App name (max 30 chars)",
+        "type": "string",
+        "maxLength": 30
+      },
+      "subtitle": {
+        "description": "Subtitle (max 30 chars)",
+        "type": "string",
+        "maxLength": 30
+      },
+      "privacy_policy_url": {
+        "type": "string"
+      },
+      "privacy_choices_url": {
+        "type": "string"
+      }
+    },
+    "required": ["app_info_id", "locale"]
+  }
+}
