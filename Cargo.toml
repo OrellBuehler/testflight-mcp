@@ -17,6 +17,8 @@ path = "src/main.rs"
 [dependencies]
 base64 = "0.22"
 flate2 = "1"
+hmac = "0.12"
+md-5 = "0.10"
 p256 = { version = "0.13", features = ["ecdsa", "pkcs8", "pem"] }
 percent-encoding = "2"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "gzip", "http2"] }
@@ -24,11 +26,13 @@ rmcp = { version = "3", default-features = false, features = ["server", "transpo
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
 tokio = { version = "1", features = ["rt", "macros", "io-std", "io-util", "fs", "time"] }
 webpki-roots = "1"
 
 [dev-dependencies]
 rand_core = { version = "0.6", features = ["getrandom"] }
+tempfile = "3"
 wiremock = "0.6"
 
 [profile.release]
