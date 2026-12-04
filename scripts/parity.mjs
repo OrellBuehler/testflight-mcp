@@ -172,9 +172,12 @@ async function runCase(c, node, rust) {
   if (!same(sideResult.node.response, sideResult.rust.response)) {
     problems.push(`output ${firstDiff(sideResult.node.response, sideResult.rust.response)}`);
   }
-  const requestsEqual = same(sideResult.node.requests, sideResult.rust.requests);
-  if (!requestsEqual)
-    problems.push(`requests ${firstDiff(sideResult.node.requests, sideResult.rust.requests)}`);
+  const arrival = (list) =>
+    c.unordered ? [...list].sort((a, b) => (canon(a) < canon(b) ? -1 : 1)) : list;
+  const nodeRequests = arrival(sideResult.node.requests);
+  const rustRequests = arrival(sideResult.rust.requests);
+  const requestsEqual = same(nodeRequests, rustRequests);
+  if (!requestsEqual) problems.push(`requests ${firstDiff(nodeRequests, rustRequests)}`);
   return {
     output: !problems.some((p) => p.startsWith("output")),
     requests: requestsEqual,
