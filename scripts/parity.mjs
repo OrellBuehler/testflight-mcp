@@ -128,6 +128,8 @@ const sides = {
   rust: (env) => startProcess(rustBin, [], env),
 };
 
+const CONCURRENT = new Set(["get_profile", "get_bundle_id"]);
+
 async function handshake(proc) {
   const init = await proc.request("initialize", {
     protocolVersion: "2025-06-18",
@@ -173,7 +175,9 @@ async function runCase(c, node, rust) {
     problems.push(`output ${firstDiff(sideResult.node.response, sideResult.rust.response)}`);
   }
   const arrival = (list) =>
-    c.unordered ? [...list].sort((a, b) => (canon(a) < canon(b) ? -1 : 1)) : list;
+    c.unordered || CONCURRENT.has(c.tool)
+      ? [...list].sort((a, b) => (canon(a) < canon(b) ? -1 : 1))
+      : list;
   const nodeRequests = arrival(sideResult.node.requests);
   const rustRequests = arrival(sideResult.rust.requests);
   const requestsEqual = same(nodeRequests, rustRequests);

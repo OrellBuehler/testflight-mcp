@@ -606,14 +606,11 @@ pub fn register(r: &mut Registry, ctx: &Ctx) {
                 .set("limit", 200);
             let capability_path = format!("/bundleIds/{id}/bundleIdCapabilities");
             let profile_path = format!("/bundleIds/{id}/profiles");
-            let capabilities = ctx
-                .client
-                .get_all_default(&capability_path, &capability_params)
-                .await;
-            let profiles = ctx
-                .client
-                .get_all_default(&profile_path, &profile_params)
-                .await;
+            let (capabilities, profiles) = tokio::join!(
+                ctx.client
+                    .get_all_default(&capability_path, &capability_params),
+                ctx.client.get_all_default(&profile_path, &profile_params)
+            );
             let (capabilities, profiles) = (capabilities?, profiles?);
             Ok(ok(json!({
                 "bundleId": bundle_id,
@@ -680,15 +677,12 @@ pub fn register(r: &mut Registry, ctx: &Ctx) {
             let profile_path = format!("/profiles/{id}");
             let device_path = format!("/profiles/{id}/devices");
             let certificate_path = format!("/profiles/{id}/certificates");
-            let profile = ctx.client.get(&profile_path, &profile_params).await;
-            let devices = ctx
-                .client
-                .get_all_default(&device_path, &device_params)
-                .await;
-            let certificates = ctx
-                .client
-                .get_all_default(&certificate_path, &certificate_params)
-                .await;
+            let (profile, devices, certificates) = tokio::join!(
+                ctx.client.get(&profile_path, &profile_params),
+                ctx.client.get_all_default(&device_path, &device_params),
+                ctx.client
+                    .get_all_default(&certificate_path, &certificate_params)
+            );
             let (profile, devices, certificates) = (profile?, devices?, certificates?);
             let resource = match profile.get("data") {
                 Some(Value::Object(map)) => map.clone(),
