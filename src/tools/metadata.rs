@@ -221,39 +221,36 @@ pub fn register(r: &mut Registry, _ctx: &Ctx) {
         |ctx, a| async move {
             let id = encode_uri_component(a.req("version_id"));
             let client = &ctx.client;
-            let version = optional_resource(
+            let (version, build, submission, phased_release, review_detail) = tokio::join!(
+optional_resource(
                 client,
                 format!("/appStoreVersions/{id}"),
                 Params::new().set("fields[appStoreVersions]", VERSION_FIELDS),
-            )
-            .await;
-            let build = optional_resource(
+            ),
+optional_resource(
                 client,
                 format!("/appStoreVersions/{id}/build"),
                 Params::new().set("fields[builds]", BUILD_FIELDS),
-            )
-            .await;
-            let submission = optional_resource(
+            ),
+optional_resource(
                 client,
                 format!("/appStoreVersions/{id}/appStoreVersionSubmission"),
                 Params::new(),
-            )
-            .await;
-            let phased_release = optional_resource(
+            ),
+optional_resource(
                 client,
                 format!("/appStoreVersions/{id}/appStoreVersionPhasedRelease"),
                 Params::new().set(
                     "fields[appStoreVersionPhasedReleases]",
                     PHASED_RELEASE_FIELDS,
                 ),
-            )
-            .await;
-            let review_detail = optional_resource(
+            ),
+optional_resource(
                 client,
                 format!("/appStoreVersions/{id}/appStoreReviewDetail"),
                 Params::new().set("fields[appStoreReviewDetails]", REVIEW_DETAIL_FIELDS),
             )
-            .await;
+            );
             Ok(ok(json!({
                 "version": version?,
                 "build": build?,
