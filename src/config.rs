@@ -1,8 +1,6 @@
 use crate::asc::client::AppStoreConnectClient;
 use crate::asc::jwt::{AscAuth, create_token_provider};
 
-pub const BASE_URL_OVERRIDE_ENV: &str = "TESTFLIGHT_MCP_BASE_URL";
-
 const MISSING: &str = "ASC_KEY_ID, ASC_ISSUER_ID and one of ASC_PRIVATE_KEY / ASC_PRIVATE_KEY_PATH are required. Create an App Store Connect API key under Users and Access > Integrations > App Store Connect API.";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,9 +63,6 @@ impl Config {
             private_key: self.private_key.clone(),
             private_key_path: self.private_key_path.clone(),
         });
-        match std::env::var(BASE_URL_OVERRIDE_ENV) {
-            Ok(url) if !url.is_empty() => AppStoreConnectClient::with_base_url(provider, url),
-            _ => AppStoreConnectClient::new(provider),
-        }
+        AppStoreConnectClient::new(provider)
     }
 }

@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 
+use rmcp::ServerHandler;
 use testflight_mcp::asc::client::AppStoreConnectClient;
 use testflight_mcp::asc::jwt::TokenProvider;
 use testflight_mcp::registry::Ctx;
@@ -18,6 +19,14 @@ fn tools(allow_writes: bool) -> Vec<rmcp::model::Tool> {
     let mut ctx = Ctx::new(AppStoreConnectClient::new(TokenProvider::fixed("tok")));
     ctx.allow_writes = allow_writes;
     create_server(ctx).registry().list()
+}
+
+#[test]
+fn server_info_carries_the_crate_version() {
+    let ctx = Ctx::new(AppStoreConnectClient::new(TokenProvider::fixed("tok")));
+    let info = create_server(ctx).get_info();
+    assert_eq!(info.server_info.name, "testflight-mcp");
+    assert_eq!(info.server_info.version, env!("CARGO_PKG_VERSION"));
 }
 
 #[test]
