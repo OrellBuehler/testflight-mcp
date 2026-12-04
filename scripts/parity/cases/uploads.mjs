@@ -120,6 +120,34 @@ export default [
   call("list_build_uploads", {}),
   call("get_build_upload", { upload_id: 5 }),
   call("get_build_upload", {}),
+  call("get_build_upload", { upload_id: "U1" }, [
+    get(
+      "/buildUploads/U1",
+      json({
+        data: {
+          type: "buildUploads",
+          id: "U1",
+          attributes: { cfBundleVersion: "42", state: { state: "COMPLETE", errors: [] } },
+        },
+      }),
+    ),
+    get(
+      "/buildUploads/U1/buildUploadFiles",
+      json({
+        data: [
+          {
+            type: "buildUploadFiles",
+            id: "F1",
+            attributes: { fileName: "a.ipa", assetDeliveryState: { state: "COMPLETE" } },
+          },
+        ],
+      }),
+    ),
+  ]),
+  call("get_build_upload", { upload_id: "U1" }, [
+    get("/buildUploads/U1", failure(404, "NOT_FOUND")),
+    get("/buildUploads/U1/buildUploadFiles", json({ data: [] })),
+  ]),
   call("upload_build", args),
 ];
 

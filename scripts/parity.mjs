@@ -128,7 +128,7 @@ const sides = {
   rust: (env) => startProcess(rustBin, [], env),
 };
 
-const CONCURRENT = new Set(["get_profile", "get_bundle_id"]);
+const CONCURRENT = new Set(["get_profile", "get_bundle_id", "get_build_upload"]);
 
 async function handshake(proc) {
   const init = await proc.request("initialize", {
