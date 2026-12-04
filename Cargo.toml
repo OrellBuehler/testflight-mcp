@@ -21,7 +21,7 @@ hmac = "0.12"
 md-5 = "0.10"
 p256 = { version = "0.13", features = ["ecdsa", "pkcs8", "pem"] }
 percent-encoding = "2"
-reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "gzip", "http2"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "gzip", "http2", "stream"] }
 rmcp = { version = "3", default-features = false, features = ["server", "transport-io"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }

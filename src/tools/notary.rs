@@ -4,7 +4,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use crate::asc::files::{
-    Algorithm, UploadRule, error_message, hash_file, read_bytes, resolve_upload_file,
+    Algorithm, UploadRule, error_message, hash_file, open_file, read_bytes, resolve_upload_file,
 };
 use crate::asc::format::{count_list, encode_uri_component, flatten_resource, ok};
 use crate::asc::params::Params;
@@ -273,7 +273,7 @@ pub fn register_with(r: &mut Registry, ctx: &Ctx, endpoints: Endpoints) {
                 let upload: Result<()> = async {
                     let region = bucket_region(&e, &bucket, client.timeout_ms).await;
                     let url = e.upload_url(&bucket, &region, &encode_s3_key(&object));
-                    let headers = sign_request(&SignInput {
+                    let mut headers = sign_request(&SignInput {
                         method: "PUT",
                         url: &url,
                         headers: vec![],
@@ -287,7 +287,8 @@ pub fn register_with(r: &mut Registry, ctx: &Ctx, endpoints: Endpoints) {
                         service: None,
                         date: None,
                     })?;
-                    let body = read_bytes(&file.real, 0, file.size as usize).await?;
+                    headers.push(("content-length".to_string(), file.size.to_string()));
+                    let body = open_file(&file.real).await?;
                     client
                         .upload_part(&url, "PUT", &headers, body, Some(UPLOAD_TIMEOUT_MS))
                         .await

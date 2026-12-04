@@ -393,6 +393,8 @@ async fn submit_registers_the_hash_finds_the_bucket_region_and_uploads_with_sign
     );
     assert!(!auth.contains("Bearer"));
     assert_eq!(raw[2].body, zip());
+    assert_eq!(header("content-length"), zip().len().to_string());
+    assert!(!raw[2].headers.contains_key("transfer-encoding"));
 
     let out = text(&res);
     for secret in ["secretkey", "sessiontoken", "ASIAEXAMPLE"] {
@@ -401,6 +403,38 @@ async fn submit_registers_the_hash_finds_the_bucket_region_and_uploads_with_sign
     assert_eq!(
         payload(&res),
         json!({ "id": ID, "name": "App 1.0.zip", "sha256": sha, "fileSize": zip().len(), "status": "In Progress" })
+    );
+}
+
+#[tokio::test]
+async fn submit_streams_a_multi_chunk_file_with_its_exact_length() {
+    let f = fixture().await;
+    let h = &f.h;
+    let mut big = zip();
+    big.extend((0..3 * 1024 * 1024 + 17).map(|i: usize| (i % 251) as u8));
+    std::fs::write(Path::new(&f.dir).join("Big.zip"), &big).unwrap();
+    mock(h, "POST", SUBMISSIONS, 200, created()).await;
+    mount_s3(h, Some("us-west-2"), 200).await;
+    let res = h
+        .call("submit_for_notarization", json!({ "file_path": "Big.zip" }))
+        .await;
+    assert!(!is_error(&res), "{}", text(&res));
+    let raw = h.server.received_requests().await.unwrap();
+    let put = &raw[2];
+    assert_eq!(put.method.to_string(), "PUT");
+    assert_eq!(
+        put.headers.get("content-length").unwrap().to_str().unwrap(),
+        big.len().to_string()
+    );
+    assert!(!put.headers.contains_key("transfer-encoding"));
+    assert!(put.body == big);
+    assert_eq!(
+        put.headers
+            .get("x-amz-content-sha256")
+            .unwrap()
+            .to_str()
+            .unwrap(),
+        sha256_hex(&big)
     );
 }
 

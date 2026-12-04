@@ -277,6 +277,13 @@ pub async fn read_bytes(path: &Path, position: u64, length: usize) -> Result<Vec
     Ok(buffer)
 }
 
+pub async fn open_file(path: &Path) -> Result<tokio::fs::File> {
+    let text = path.to_string_lossy().into_owned();
+    tokio::fs::File::open(path)
+        .await
+        .map_err(|e| fs_error(&e, "open", &text))
+}
+
 pub async fn hash_file(path: &Path, algorithm: Algorithm) -> Result<String> {
     let text = path.to_string_lossy().into_owned();
     let mut file = tokio::fs::File::open(path)

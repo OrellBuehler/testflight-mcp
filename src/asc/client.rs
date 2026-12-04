@@ -263,7 +263,7 @@ impl AppStoreConnectClient {
         url: &str,
         method: &str,
         headers: &[(String, String)],
-        body: Vec<u8>,
+        body: impl Into<reqwest::Body>,
         timeout_ms: Option<u64>,
     ) -> Result<()> {
         let timeout_ms = timeout_ms.unwrap_or(self.timeout_ms);
