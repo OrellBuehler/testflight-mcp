@@ -17,7 +17,7 @@ path = "src/main.rs"
 [dependencies]
 base64 = "0.22"
 flate2 = "1"
-hmac = "0.12"
+hmac = "0.13"
 md-5 = "0.10"
 p256 = { version = "0.13", features = ["ecdsa", "pkcs8", "pem"] }
 percent-encoding = "2"
