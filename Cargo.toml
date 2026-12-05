@@ -1,0 +1,43 @@
+[package]
+name = "testflight-mcp"
+version = "0.10.0"
+edition = "2024"
+description = "Model Context Protocol server for TestFlight and App Store Connect"
+license = "MIT"
+repository = "https://github.com/OrellBuehler/testflight-mcp"
+
+[lib]
+name = "testflight_mcp"
+path = "src/lib.rs"
+
+[[bin]]
+name = "testflight-mcp"
+path = "src/main.rs"
+
+[dependencies]
+base64 = "0.22"
+flate2 = "1"
+hmac = "0.12"
+md-5 = "0.10"
+p256 = { version = "0.13", features = ["ecdsa", "pkcs8", "pem"] }
+percent-encoding = "2"
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "gzip", "http2", "stream"] }
+rmcp = { version = "3", default-features = false, features = ["server", "transport-io"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+sha1 = "0.10"
+sha2 = "0.10"
+tokio = { version = "1", features = ["rt", "macros", "io-std", "io-util", "fs", "time"] }
+webpki-roots = "1"
+
+[dev-dependencies]
+tempfile = "3"
+wiremock = "0.6"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
