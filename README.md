@@ -2,7 +2,6 @@
 
 [![npm](https://img.shields.io/npm/v/@orellbuehler/testflight-mcp.svg)](https://www.npmjs.com/package/@orellbuehler/testflight-mcp)
 [![CI](https://github.com/OrellBuehler/testflight-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/OrellBuehler/testflight-mcp/actions/workflows/ci.yml)
-[![node](https://img.shields.io/node/v/@orellbuehler/testflight-mcp.svg)](https://nodejs.org)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 
 MCP server for **TestFlight** and **App Store Connect** that exposes the
@@ -26,9 +25,11 @@ replying to customer reviews, and submitting Mac software to Apple's notary serv
 
 ## Install
 
-The package is published as
-[`@orellbuehler/testflight-mcp`](https://www.npmjs.com/package/@orellbuehler/testflight-mcp) and runs
-directly with `npx` — no clone or build needed:
+The server is a single native binary. Pick one of three ways to get it.
+
+**npx** (needs Node 18 or newer; the npm package
+[`@orellbuehler/testflight-mcp`](https://www.npmjs.com/package/@orellbuehler/testflight-mcp) bundles the
+binaries for Linux x64 and arm64 (static musl), macOS x64 and arm64, and Windows x64):
 
 ```bash
 claude mcp add testflight \
@@ -38,8 +39,29 @@ claude mcp add testflight \
   -- npx -y @orellbuehler/testflight-mcp
 ```
 
-For any other MCP client, run the package directly — `npx -y @orellbuehler/testflight-mcp` with the
-env vars below set. Requires Node.js 22+.
+**Prebuilt binary:** download `testflight-mcp-<platform>-<arch>` (`.exe` on Windows) from the
+[GitHub Releases](https://github.com/OrellBuehler/testflight-mcp/releases) page, check it against
+`SHA256SUMS`, make it executable (`chmod +x`) and register the path:
+
+```bash
+claude mcp add testflight \
+  --env ASC_KEY_ID=ABCD123456 \
+  --env ASC_ISSUER_ID=12a3b456-7890-1234-5678-9abcdef01234 \
+  --env ASC_PRIVATE_KEY_PATH=/path/to/AuthKey_ABCD123456.p8 \
+  -- /path/to/testflight-mcp
+```
+
+**From source** (needs a current stable Rust toolchain, edition 2024):
+
+```bash
+cargo install --git https://github.com/OrellBuehler/testflight-mcp
+```
+
+This puts `testflight-mcp` in `~/.cargo/bin`.
+
+For any other MCP client, run the binary (or `npx -y @orellbuehler/testflight-mcp`) with the env vars
+below set. Every variant registers the read-only tools; add `--env ASC_ALLOW_WRITES=true` to also
+register the write tools.
 
 ## Getting an API key
 
@@ -109,8 +131,7 @@ Add the server to `~/.claude/settings.json` (or a project `.mcp.json`):
 {
   "mcpServers": {
     "testflight": {
-      "command": "npx",
-      "args": ["-y", "@orellbuehler/testflight-mcp"],
+      "command": "/path/to/testflight-mcp",
       "env": {
         "ASC_KEY_ID": "ABCD123456",
         "ASC_ISSUER_ID": "12a3b456-7890-1234-5678-9abcdef01234",
@@ -121,8 +142,9 @@ Add the server to `~/.claude/settings.json` (or a project `.mcp.json`):
 }
 ```
 
-If you built from source instead, use `"command": "node"` with
-`"args": ["/path/to/testflight-mcp/dist/index.js"]`. Restart Claude Code and verify with
+Pointing `command` straight at the binary avoids the Node launcher process that `npx` keeps running
+next to it. To use npm instead, set `"command": "npx"` and
+`"args": ["-y", "@orellbuehler/testflight-mcp"]`. Restart Claude Code and verify with
 `claude mcp list` (should show `testflight ✓ connected`) or `/mcp` inside a session.
 
 ### Example prompts
@@ -439,40 +461,50 @@ Two breaking changes:
   screenshots after the upload instead of before, and needs `delete_first` when old and new together
   exceed 10.
 
-Node.js 20 is end-of-life and no longer supported; Node.js 22+ is required.
-
 ## Development
 
 ```bash
-npm install
-npm run build         # tsc -> dist/
-npm test              # vitest run
-npm run typecheck     # tsc --noEmit
-npm run lint          # eslint src
-npm run format:check  # prettier --check .
+cargo build --release   # target/release/testflight-mcp
+cargo test
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
 ```
 
-Run a single test file:
+`target/` grows to several GB; run `cargo clean` when you are done.
+
+Run a single test file or pattern:
 
 ```bash
-npx vitest run src/__tests__/feedback.test.ts
+cargo test --test notary
+cargo test --test notary submit_streams
+```
+
+Smoke-test the built server with the MCP inspector:
+
+```bash
+ASC_KEY_ID=ABCD123456 \
+ASC_ISSUER_ID=12a3b456-7890-1234-5678-9abcdef01234 \
+ASC_PRIVATE_KEY_PATH=/path/to/AuthKey_ABCD123456.p8 \
+npx @modelcontextprotocol/inspector target/release/testflight-mcp
 ```
 
 ## CI / Releasing
 
-- **CI** (`.github/workflows/ci.yml`) runs on every push to `main` and on pull requests:
-  `format:check`, `lint`, `typecheck` (once) and `test` + `build` on Node 22 and 24.
-- **Publish** (`.github/workflows/publish.yml`) runs when a GitHub Release is published. It builds,
-  tests, and publishes to npm using [trusted publishing](https://docs.npmjs.com/trusted-publishers)
-  (OIDC) — **no `NPM_TOKEN` secret required**, with provenance generated automatically. It skips
-  publishing if that version is already on npm.
-
-Cut a release:
+CI runs `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings` and
+`cargo test --locked`, builds the five release targets, and checks that the npm package installs and
+answers an MCP `initialize` request. Publishing happens on GitHub release: the workflow builds all
+targets, publishes one npm package containing every binary via npm
+[trusted publishing](https://docs.npmjs.com/trusted-publishers) (OIDC, no tokens), skips a version
+that is already on npm, and attaches the binaries and a `SHA256SUMS` file to the release.
+`Cargo.toml` and `package.json` must carry the same version; CI fails otherwise.
 
 ```bash
-npm version patch          # bumps package.json + creates a vX.Y.Z tag (use minor/major as needed)
-git push --follow-tags
-gh release create "v$(node -p "require('./package.json').version")" --generate-notes
+# set the version in Cargo.toml, then:
+npm version <version> --no-git-tag-version
+cargo check
+git commit -am "release <version>"
+git push
+gh release create "v<version>" --generate-notes
 ```
 
 ## License
