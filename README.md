@@ -468,7 +468,13 @@ cargo build --release   # target/release/testflight-mcp
 cargo test
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
+scripts/check-api.sh   # tests, then every tool request against the pinned App Store Connect spec
 ```
+
+`asc-openapi.json.gz` is the App Store Connect OpenAPI spec the tools are checked against (version in
+`asc-openapi.version`). CI verifies every request a tool makes against it and that every operation has
+a tool or a line in `api-scope.txt`; a weekly workflow opens an `api-drift` issue when Apple
+publishes a newer spec. Move to a new one with `scripts/update-openapi.sh <version>`.
 
 `target/` grows to several GB; run `cargo clean` when you are done.
 

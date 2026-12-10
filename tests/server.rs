@@ -1,3 +1,5 @@
+mod common;
+
 use std::collections::HashSet;
 
 use rmcp::ServerHandler;
@@ -113,4 +115,10 @@ fn registers_the_modules_in_the_original_order() {
     assert!(position("list_screenshot_feedback") < position("list_apps"));
     assert!(position("list_apps") < position("get_perf_power_metrics"));
     assert!(position("get_perf_power_metrics") < position("list_ci_products"));
+}
+
+#[test]
+fn lists_every_tool_for_the_api_contract_check() {
+    let names: Vec<String> = tools(true).iter().map(|t| t.name.to_string()).collect();
+    common::log_tools(&names);
 }

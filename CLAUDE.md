@@ -20,6 +20,7 @@ cargo build --release                        # target/release/testflight-mcp
 cargo test                                   # all unit and integration tests
 cargo fmt --check                            # cargo fmt to fix
 cargo clippy --all-targets -- -D warnings
+scripts/check-api.sh                         # tests, then every tool request against the pinned spec
 scripts/check-npm-package.sh                 # needs binaries/linux-x64/testflight-mcp (see below)
 ```
 
@@ -199,6 +200,32 @@ checks the registry with and without writes, that every tool has annotations, an
 returning third-party text carry the untrusted note. `screenshots.rs`, `uploads.rs` and `notary.rs`
 work in a real temp directory (including real symlinks) to cover traversal and symlink escapes; the
 `download_profile` tests in `provisioning.rs` do the same for `ASC_DOWNLOAD_DIR`.
+
+## API coverage and drift
+
+- Apple publishes the App Store Connect OpenAPI spec as a zip (only the latest version is served).
+  `asc-openapi.json.gz` is the pinned spec (gzip of `openapi.oas.json`), `asc-openapi.version` holds
+  its `info.version` and the SHA-256 of the uncompressed JSON. `scripts/check-openapi.sh` (CI) fails
+  when the file does not match the recorded checksum, or when Apple still serves that version with
+  different content; a newer upstream version only prints a warning.
+- With `TESTFLIGHT_ENDPOINT_LOG` set, the test harness (`Harness::call`) logs every request a tool
+  makes. `scripts/api-contract.py` matches that log against the spec and fails for a `/v1` request
+  that is not in the spec, a deprecated operation, a query parameter the spec does not list (`cursor`
+  is always allowed), a `fields[...]`/`include`/`filter[...]`/`sort` value outside the spec's enum, a
+  tool no test calls, and a spec operation that has neither a tool nor a line in `api-scope.txt`.
+  Requests to other hosts (notary, presigned upload and download URLs) are not checked. CI runs it
+  after the tests; locally run `scripts/check-api.sh`.
+- `api-scope.txt` accounts for every operation without a tool: `[out of scope]` (monetization, Game
+  Center, App Clips, team admin, ...) and `[not covered yet]` (the backlog; remove a line when a tool
+  covers it). A line is `[METHOD ]path`, `*` matches anything. `[spec gaps]` holds the exact problem
+  lines that are known and unfixed (currently `list_analytics_report_segments` calls an endpoint the
+  spec does not have, `get_app_store_version_status` a deprecated one). Stale lines fail.
+- `api-drift.yml` runs weekly and on demand: it compares the pinned spec with the spec Apple
+  publishes now (`scripts/api-drift.py`) and opens or updates the `api-drift` issue when a newer
+  version exists or the spec changed.
+- To move to a new version: `scripts/update-openapi.sh <version>` (Apple serves only the latest),
+  then `scripts/check-api.sh`, give every new operation a tool or a line in `api-scope.txt` and adapt
+  the tools whose operations changed.
 
 ## npm package and CI
 
