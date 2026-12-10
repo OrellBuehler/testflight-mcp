@@ -1749,7 +1749,7 @@ dependencies = [
 
 [[package]]
 name = "testflight-mcp"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "base64 0.23.1",
  "flate2",

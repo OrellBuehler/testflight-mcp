@@ -1,6 +1,6 @@
 [package]
 name = "testflight-mcp"
-version = "0.10.0"
+version = "0.10.1"
 edition = "2024"
 description = "Model Context Protocol server for TestFlight and App Store Connect"
 license = "MIT"
