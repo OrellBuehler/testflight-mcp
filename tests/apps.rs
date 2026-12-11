@@ -14,7 +14,9 @@ async fn registers_the_read_tools() {
             "get_app",
             "list_builds",
             "get_build",
-            "list_customer_reviews"
+            "list_customer_reviews",
+            "get_customer_review",
+            "list_customer_review_summarizations"
         ]
     );
 }
@@ -253,4 +255,56 @@ async fn rejects_invalid_arguments_with_the_validation_message() {
         "MCP error -32602: Input validation error: Invalid arguments for tool list_builds: Invalid input: expected string, received undefined at app_id\nInvalid option: expected one of \"PROCESSING\"|\"FAILED\"|\"INVALID\"|\"VALID\" at processing_state\nToo small: expected number to be >=1 at limit"
     );
     assert!(h.requests().await.is_empty());
+}
+
+#[tokio::test]
+async fn get_customer_review_resolves_the_response() {
+    let h = setup(apps::register).await;
+    h.mock_get(
+        "/v1/customerReviews/R1",
+        json!({
+            "data": {
+                "type": "customerReviews", "id": "R1",
+                "attributes": { "rating": 4, "title": "Nice" },
+                "relationships": { "response": { "data": { "type": "customerReviewResponses", "id": "RR1" } } }
+            },
+            "included": [{ "type": "customerReviewResponses", "id": "RR1", "attributes": { "responseBody": "Thanks" } }]
+        }),
+    )
+    .await;
+    let res = h
+        .call("get_customer_review", json!({ "review_id": "R1" }))
+        .await;
+    let requests = h.requests().await;
+    assert_eq!(requests[0].param("include"), Some("response"));
+    let payload = payload(&res);
+    assert_eq!(payload["rating"], 4);
+    assert_eq!(payload["response"]["responseBody"], "Thanks");
+}
+
+#[tokio::test]
+async fn list_customer_review_summarizations_requires_a_platform_and_filters() {
+    let h = setup(apps::register).await;
+    h.mock_get(
+        "/v1/apps/APP1/customerReviewSummarizations",
+        json!({ "data": [{ "type": "customerReviewSummarizations", "id": "S1", "attributes": { "text": "Users like it", "locale": "en-US" } }] }),
+    )
+    .await;
+    let res = h
+        .call(
+            "list_customer_review_summarizations",
+            json!({ "app_id": "APP1", "platform": "IOS", "territory": "USA" }),
+        )
+        .await;
+    let requests = h.requests().await;
+    assert_eq!(requests[0].param("filter[platform]"), Some("IOS"));
+    assert_eq!(requests[0].param("filter[territory]"), Some("USA"));
+    assert_eq!(payload(&res)["summarizations"][0]["text"], "Users like it");
+    let missing = h
+        .call(
+            "list_customer_review_summarizations",
+            json!({ "app_id": "APP1" }),
+        )
+        .await;
+    assert!(missing.is_error == Some(true));
 }

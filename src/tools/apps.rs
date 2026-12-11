@@ -176,4 +176,62 @@ pub fn register(r: &mut Registry, _ctx: &Ctx) {
             Ok(ok(count_list("reviews", reviews)))
         },
     );
+
+    r.tool(
+        "get_customer_review",
+        format!("Get one public App Store customer review by ID (rating, title, body, reviewer, territory) with your published developer response, if any.{UNTRUSTED_NOTE}"),
+        shape(vec![(
+            "review_id",
+            string().describe("Customer review ID (from list_customer_reviews)"),
+        )]),
+        READ_ONLY,
+        |ctx, a| async move {
+            let params = Params::new()
+                .set("include", "response")
+                .set("fields[customerReviews]", format!("{REVIEW_FIELDS},response"))
+                .set("fields[customerReviewResponses]", "responseBody,lastModifiedDate,state");
+            let path = format!("/customerReviews/{}", encode_uri_component(a.req("review_id")));
+            let res = ctx.client.get(&path, &params).await?;
+            let review = match res.get("data") {
+                Some(d) if !d.is_null() => shape_resource(d, included_of(&res), &["response"]),
+                _ => serde_json::Value::Null,
+            };
+            Ok(ok(review))
+        },
+    );
+
+    r.tool(
+        "list_customer_review_summarizations",
+        format!("List Apple's generated summaries of an app's customer reviews, per territory and platform (text, locale, creation date). The summary text is derived from reviews written by third parties.{UNTRUSTED_NOTE}"),
+        shape(vec![
+            ("app_id", string().describe("App Store Connect app ID")),
+            (
+                "platform",
+                enumeration(&["IOS", "MAC_OS", "TV_OS", "VISION_OS"]).describe("Platform"),
+            ),
+            (
+                "territory",
+                string().optional().describe("Filter by territory code, e.g. 'USA'"),
+            ),
+            (
+                "limit",
+                int().min(1).max(200).optional().describe("Max summaries (default: 50)"),
+            ),
+        ]),
+        READ_ONLY,
+        |ctx, a| async move {
+            let params = Params::new()
+                .set("filter[platform]", a.req("platform"))
+                .set("fields[customerReviewSummarizations]", "createdDate,locale,platform,text,territory")
+                .set("limit", a.int("limit").unwrap_or(50))
+                .when("filter[territory]", a.str("territory"));
+            let path = format!(
+                "/apps/{}/customerReviewSummarizations",
+                encode_uri_component(a.req("app_id"))
+            );
+            let all = ctx.client.get_all_default(&path, &params).await?;
+            let summaries = all.data.iter().map(|d| flatten_resource(Some(d))).collect();
+            Ok(ok(count_list("summarizations", summaries)))
+        },
+    );
 }

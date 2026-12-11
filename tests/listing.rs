@@ -59,6 +59,7 @@ async fn registers_only_read_tools_unless_writes_are_allowed() {
             "update_app",
             "update_app_info",
             "update_app_info_localization",
+            "delete_app_info_localization",
             "update_age_rating_declaration",
             "update_app_store_version",
             "update_app_store_version_localization"
@@ -592,4 +593,22 @@ async fn reports_apple_errors() {
         .await;
     assert!(is_error(&res));
     assert_eq!(text(&res), "Error: 409 Conflict: STATE_ERROR");
+}
+
+#[tokio::test]
+async fn delete_app_info_localization_deletes_the_locale() {
+    let h = writes().await;
+    Mock::given(method("DELETE"))
+        .and(path("/v1/appInfoLocalizations/L1"))
+        .respond_with(ResponseTemplate::new(204))
+        .mount(&h.server)
+        .await;
+    let res = h
+        .call(
+            "delete_app_info_localization",
+            json!({ "localization_id": "L1" }),
+        )
+        .await;
+    assert_eq!(h.requests().await[0].method, "DELETE");
+    assert_eq!(payload(&res)["deleted"], "L1");
 }
