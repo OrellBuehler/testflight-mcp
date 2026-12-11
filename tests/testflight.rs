@@ -14,8 +14,9 @@ const READ_TOOLS: [&str; 5] = [
     "get_beta_tester_metrics",
 ];
 
-const WRITE_TOOLS: [&str; 7] = [
+const WRITE_TOOLS: [&str; 8] = [
     "set_build_export_compliance",
+    "update_build_beta_details",
     "set_build_whats_new",
     "update_beta_app_review_detail",
     "set_beta_app_localization",
@@ -724,4 +725,52 @@ async fn rejects_oversized_write_text_before_any_request() {
         "MCP error -32602: Input validation error: Invalid arguments for tool set_build_whats_new: Too big: expected string to have <=4000 characters at whats_new"
     );
     assert!(h.requests().await.is_empty());
+}
+
+#[tokio::test]
+async fn update_build_beta_details_patches_the_detail_found_for_the_build() {
+    let h = writable().await;
+    h.mock_get(
+        "/v1/buildBetaDetails",
+        json!({ "data": [{ "type": "buildBetaDetails", "id": "D1", "attributes": { "autoNotifyEnabled": false } }] }),
+    )
+    .await;
+    mock(
+        &h,
+        "PATCH",
+        "/v1/buildBetaDetails/D1",
+        200,
+        json!({ "data": { "type": "buildBetaDetails", "id": "D1", "attributes": { "autoNotifyEnabled": true } } }),
+    )
+    .await;
+    let res = h
+        .call(
+            "update_build_beta_details",
+            json!({ "build_id": "B1", "auto_notify_enabled": true }),
+        )
+        .await;
+    let requests = h.requests().await;
+    assert_eq!(requests[0].param("filter[build]"), Some("B1"));
+    assert_eq!(requests[1].method, "PATCH");
+    let sent: Value = serde_json::from_str(&requests[1].body).unwrap_or_default();
+    assert_eq!(
+        sent,
+        json!({ "data": { "type": "buildBetaDetails", "id": "D1", "attributes": { "autoNotifyEnabled": true } } })
+    );
+    assert_eq!(payload(&res)["autoNotifyEnabled"], true);
+}
+
+#[tokio::test]
+async fn update_build_beta_details_fails_when_the_build_has_no_details() {
+    let h = writable().await;
+    h.mock_get("/v1/buildBetaDetails", json!({ "data": [] }))
+        .await;
+    let res = h
+        .call(
+            "update_build_beta_details",
+            json!({ "build_id": "B1", "auto_notify_enabled": true }),
+        )
+        .await;
+    assert!(is_error(&res));
+    assert_eq!(h.requests().await.len(), 1);
 }

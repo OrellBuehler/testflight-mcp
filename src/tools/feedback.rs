@@ -397,4 +397,30 @@ pub fn register(r: &mut Registry, _ctx: &Ctx) {
             })))
         },
     );
+
+    r.tool(
+        "get_beta_crash_log",
+        format!("Download a crash log by its betaCrashLogs ID (the crashLog reference of a crash feedback submission). Returns the full symbolicated .crash text (logText). get_crash_log does the same from the feedback submission ID.{UNTRUSTED_NOTE}"),
+        shape(vec![("crash_log_id", string().describe("Beta crash log ID"))]),
+        READ_ONLY,
+        |ctx, a| async move {
+            let path = format!("/betaCrashLogs/{}", encode_uri_component(a.req("crash_log_id")));
+            let res = ctx
+                .client
+                .get(&path, &Params::new().set("fields[betaCrashLogs]", "logText"))
+                .await?;
+            let attrs = res.pointer("/data/attributes");
+            if let Some(text) = attrs
+                .and_then(|a| a.get("logText"))
+                .and_then(Value::as_str)
+                .filter(|t| !t.is_empty())
+            {
+                return Ok(ok(Value::String(text.to_string())));
+            }
+            Ok(ok(json!({
+                "message": "This crash log has no text.",
+                "attributes": attrs.cloned().unwrap_or_else(|| json!({})),
+            })))
+        },
+    );
 }

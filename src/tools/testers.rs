@@ -1,6 +1,8 @@
 use serde_json::{Map, Value, json};
 
-use crate::asc::format::{encode_uri_component, flatten_resource, ok};
+use crate::asc::format::{
+    encode_uri_component, find_included, flatten_resource, included_of, many_refs, ok,
+};
 use crate::asc::params::Params;
 use crate::error::Error;
 use crate::registry::{Ctx, Registry};
@@ -24,6 +26,15 @@ fn defined_map(values: Vec<(&str, Option<Value>)>) -> Map<String, Value> {
     values
         .into_iter()
         .filter_map(|(k, v)| v.map(|v| (k.to_string(), v)))
+        .collect()
+}
+
+fn related(resource: &Value, included: &[Value], name: &str) -> Vec<Value> {
+    let rel = resource.get("relationships").and_then(|r| r.get(name));
+    many_refs(rel)
+        .into_iter()
+        .filter_map(|reference| find_included(included, Some(reference)))
+        .map(|item| flatten_resource(Some(item)))
         .collect()
 }
 
@@ -118,6 +129,69 @@ pub fn register(r: &mut Registry, ctx: &Ctx) {
             let path = format!(
                 "/betaGroups/{}/betaTesters",
                 encode_uri_component(a.req("group_id"))
+            );
+            let all = ctx.client.get_all_default(&path, &params).await?;
+            let testers: Vec<Value> = all.data.iter().map(|d| flatten_resource(Some(d))).collect();
+            Ok(ok(json!({ "count": testers.len(), "testers": testers })))
+        },
+    );
+
+    r.tool(
+        "get_beta_tester",
+        "Get one TestFlight beta tester by ID (name, email, invite type, state) with the beta groups and apps they belong to. Tester ids come from list_beta_testers.",
+        shape(vec![(
+            "tester_id",
+            string().describe("Beta tester ID (from list_beta_testers)"),
+        )]),
+        READ_ONLY,
+        |ctx, a| async move {
+            let params = Params::new()
+                .set("fields[betaTesters]", format!("{TESTER_FIELDS},betaGroups,apps"))
+                .set("fields[betaGroups]", "name,isInternalGroup")
+                .set("fields[apps]", "name,bundleId")
+                .set("include", "betaGroups,apps")
+                .set("limit[betaGroups]", 200)
+                .set("limit[apps]", 200);
+            let path = format!("/betaTesters/{}", encode_uri_component(a.req("tester_id")));
+            let res = ctx.client.get(&path, &params).await?;
+            let included = included_of(&res);
+            let mut tester = flatten_resource(res.get("data"));
+            if let (Some(map), Some(data)) = (tester.as_object_mut(), res.get("data")) {
+                map.insert(
+                    "groups".to_string(),
+                    Value::Array(related(data, included, "betaGroups")),
+                );
+                map.insert(
+                    "apps".to_string(),
+                    Value::Array(related(data, included, "apps")),
+                );
+            }
+            Ok(ok(tester))
+        },
+    );
+
+    r.tool(
+        "list_build_individual_testers",
+        "List the testers that were added to a build individually (not through a beta group). Build ids come from list_builds.",
+        shape(vec![
+            ("build_id", string().describe("Build ID (from list_builds)")),
+            (
+                "limit",
+                int()
+                    .min(1)
+                    .max(200)
+                    .optional()
+                    .describe("Max testers (default: 100)"),
+            ),
+        ]),
+        READ_ONLY,
+        |ctx, a| async move {
+            let params = Params::new()
+                .set("fields[betaTesters]", TESTER_FIELDS)
+                .set("limit", a.int("limit").unwrap_or(100));
+            let path = format!(
+                "/builds/{}/individualTesters",
+                encode_uri_component(a.req("build_id"))
             );
             let all = ctx.client.get_all_default(&path, &params).await?;
             let testers: Vec<Value> = all.data.iter().map(|d| flatten_resource(Some(d))).collect();
@@ -509,6 +583,122 @@ pub fn register(r: &mut Registry, ctx: &Ctx) {
                 out.insert("appId".to_string(), json!(app_id));
             }
             Ok(ok(Value::Object(out)))
+        },
+    );
+
+    r.tool(
+        "add_individual_testers_to_build",
+        "Writes. Give individual testers access to one build without putting them in a beta group. Tester ids come from list_beta_testers, build ids from list_builds. Returns nothing on success.",
+        shape(vec![
+            ("build_id", string().describe("Build ID (from list_builds)")),
+            (
+                "tester_ids",
+                array(string())
+                    .min(1)
+                    .describe("Beta tester IDs (from list_beta_testers)"),
+            ),
+        ]),
+        CREATE,
+        |ctx, a| async move {
+            let build_id = a.req("build_id");
+            let tester_ids = a.strings("tester_ids");
+            ctx.client
+                .post_no_content(
+                    &format!(
+                        "/builds/{}/relationships/individualTesters",
+                        encode_uri_component(build_id)
+                    ),
+                    &refs("betaTesters", &tester_ids),
+                )
+                .await?;
+            Ok(ok(json!({ "buildId": build_id, "added": tester_ids })))
+        },
+    );
+
+    r.tool(
+        "remove_individual_testers_from_build",
+        "Writes, destructive. Remove individual testers from a build so they can no longer install it through that access (access through beta groups is unaffected). Tester ids come from list_build_individual_testers.",
+        shape(vec![
+            ("build_id", string().describe("Build ID (from list_builds)")),
+            (
+                "tester_ids",
+                array(string())
+                    .min(1)
+                    .describe("Beta tester IDs (from list_build_individual_testers)"),
+            ),
+        ]),
+        DESTRUCTIVE,
+        |ctx, a| async move {
+            let build_id = a.req("build_id");
+            let tester_ids = a.strings("tester_ids");
+            ctx.client
+                .delete(
+                    &format!(
+                        "/builds/{}/relationships/individualTesters",
+                        encode_uri_component(build_id)
+                    ),
+                    Some(&refs("betaTesters", &tester_ids)),
+                )
+                .await?;
+            Ok(ok(json!({ "buildId": build_id, "removed": tester_ids })))
+        },
+    );
+
+    r.tool(
+        "send_beta_tester_invitation",
+        "Writes. Send (or resend) the TestFlight invitation email to an existing beta tester for one app. Apple emails the tester, so only do this when the user asked for it. Tester ids come from list_beta_testers, app ids from list_apps.",
+        shape(vec![
+            (
+                "tester_id",
+                string().describe("Beta tester ID (from list_beta_testers)"),
+            ),
+            ("app_id", string().describe("App Store Connect app ID (from list_apps)")),
+        ]),
+        CREATE,
+        |ctx, a| async move {
+            let res = ctx
+                .client
+                .post(
+                    "/betaTesterInvitations",
+                    &json!({
+                        "data": {
+                            "type": "betaTesterInvitations",
+                            "relationships": {
+                                "betaTester": { "data": { "type": "betaTesters", "id": a.req("tester_id") } },
+                                "app": { "data": { "type": "apps", "id": a.req("app_id") } },
+                            },
+                        },
+                    }),
+                )
+                .await?;
+            Ok(ok(flatten_resource(res.get("data"))))
+        },
+    );
+
+    r.tool(
+        "send_build_beta_notification",
+        "Writes. Notify the testers of a build that it is available to test (TestFlight email and push notification). Apple sends it to every tester with access, so only do this when the user asked for it; with auto-notify on (update_build_beta_details) this happens by itself. Build ids come from list_builds.",
+        shape(vec![(
+            "build_id",
+            string().describe("Build ID (from list_builds)"),
+        )]),
+        CREATE,
+        |ctx, a| async move {
+            let res = ctx
+                .client
+                .post(
+                    "/buildBetaNotifications",
+                    &json!({
+                        "data": {
+                            "type": "buildBetaNotifications",
+                            "relationships": {
+                                "build": { "data": { "type": "builds", "id": a.req("build_id") } },
+                            },
+                        },
+                    }),
+                )
+                .await?;
+            Ok(ok(flatten_resource(res.get("data"))))
         },
     );
 }

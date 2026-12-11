@@ -17,7 +17,8 @@ async fn registers_the_read_tools() {
             "list_crash_feedback",
             "get_screenshot_feedback",
             "get_crash_feedback",
-            "get_crash_log"
+            "get_crash_log",
+            "get_beta_crash_log"
         ]
     );
 }
@@ -450,4 +451,39 @@ async fn untrusted_note_is_part_of_every_description() {
             tool.name
         );
     }
+}
+
+#[tokio::test]
+async fn get_beta_crash_log_reads_the_crash_log_by_id() {
+    let h = setup(feedback::register).await;
+    h.mock_get(
+        "/v1/betaCrashLogs/log1",
+        json!({ "data": { "type": "betaCrashLogs", "id": "log1", "attributes": { "logText": "Thread 0 crashed" } } }),
+    )
+    .await;
+    let res = h
+        .call("get_beta_crash_log", json!({ "crash_log_id": "log1" }))
+        .await;
+    assert_eq!(
+        h.requests().await[0].param("fields[betaCrashLogs]"),
+        Some("logText")
+    );
+    assert_eq!(text(&res), "Thread 0 crashed");
+}
+
+#[tokio::test]
+async fn get_beta_crash_log_reports_a_log_without_text() {
+    let h = setup(feedback::register).await;
+    h.mock_get(
+        "/v1/betaCrashLogs/log2",
+        json!({ "data": { "type": "betaCrashLogs", "id": "log2", "attributes": {} } }),
+    )
+    .await;
+    let res = h
+        .call("get_beta_crash_log", json!({ "crash_log_id": "log2" }))
+        .await;
+    assert_eq!(
+        text(&res),
+        r#"{"message":"This crash log has no text.","attributes":{}}"#
+    );
 }
