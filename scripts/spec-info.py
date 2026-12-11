@@ -57,12 +57,14 @@ def main():
     command, args = (sys.argv[1], sys.argv[2:]) if len(sys.argv) > 1 else ("", [])
     if command == "fetch" and len(args) == 1:
         fetch(args[0])
+    elif command == "pinned" and not args:
+        print(asc_spec.read_version_file(VERSION_FILE)[0])
     elif command == "update" and len(args) <= 1:
         update(args[0] if args else None)
     elif command == "verify" and not args:
         verify()
     else:
-        sys.exit("usage: spec-info.py fetch OUT | update [VERSION] | verify")
+        sys.exit("usage: spec-info.py fetch OUT | pinned | update [VERSION] | verify")
 
 
 if __name__ == "__main__":
