@@ -14,9 +14,7 @@
 /v1/backgroundAsset*
 /v1/appClip*
 /v1/betaAppClip*
-/v1/appPriceSchedules*
 /v3/appPricePoints*
-/v2/appAvailabilities*
 /v1/endAppAvailabilityPreOrders*
 /v1/territoryAvailabilities*
 /v1/users*
@@ -45,9 +43,6 @@
 /v1/apps/{id}/*alternativeDistribution*
 /v1/apps/{id}/*marketplace*
 /v1/apps/{id}/*backgroundAssets*
-/v1/apps/{id}/*appPricePoints*
-/v1/apps/{id}/*appPriceSchedule*
-/v1/apps/{id}/*appAvailability*
 /v1/apps/{id}/*webhooks*
 /v1/apps/{id}/*retentionMessages*
 /v1/apps/{id}/*androidToIos*
@@ -62,34 +57,58 @@ GET /v1/*/relationships/*
 /v1/appStoreVersions/{id}/appStoreVersionSubmission
 /v1/apps/{id}/appStoreVersionExperimentsV2
 /v1/certificates/{id}/passTypeId
+/v1/appPriceSchedules/{id}
+/v1/appPriceSchedules/{id}/automaticPrices
+/v2/appAvailabilities/{id}*
+
+[reachable through other tools]
+# the same call is made by an existing tool, or its data is already returned by one (see the tool descriptions)
+DELETE /v1/betaTesters/{id}/relationships/apps
+DELETE /v1/betaTesters/{id}/relationships/betaGroups
+DELETE /v1/betaTesters/{id}/relationships/builds
+DELETE /v1/builds/{id}/relationships/betaGroups
+POST /v1/betaTesters/{id}/relationships/betaGroups
+POST /v1/betaTesters/{id}/relationships/builds
+POST /v1/builds/{id}/relationships/betaGroups
+GET /v1/betaTesters/{id}/apps
+GET /v1/betaTesters/{id}/betaGroups
+GET /v1/apps/{id}/betaGroups
+GET /v1/apps/{id}/builds
+GET /v1/apps/{id}/appEncryptionDeclarations
+POST /v1/appEncryptionDeclarations/{id}/relationships/builds
+PATCH /v1/appStoreVersions/{id}/relationships/build
+GET /v1/appInfos/{id}/ageRatingDeclaration
+GET /v1/appInfos/{id}/primaryCategory
+GET /v1/appInfos/{id}/primarySubcategoryOne
+GET /v1/appInfos/{id}/primarySubcategoryTwo
+GET /v1/appInfos/{id}/secondaryCategory
+GET /v1/appInfos/{id}/secondarySubcategoryOne
+GET /v1/appInfos/{id}/secondarySubcategoryTwo
+GET /v1/appCategories/{id}
+GET /v1/appCategories/{id}/parent
+GET /v1/appCategories/{id}/subcategories
+GET /v1/appScreenshotSets/{id}
+GET /v1/appScreenshotSets/{id}/appScreenshots
+GET /v1/appScreenshots/{id}
+GET /v1/appPreviewSets/{id}
+GET /v1/appPreviewSets/{id}/appPreviews
+GET /v1/appPreviews/{id}
 
 [not covered yet]
 DELETE /v1/accessibilityDeclarations/{id}
 DELETE /v1/analyticsReportRequests/{id}
 DELETE /v1/appAssetLibraryVideos/{id}
-DELETE /v1/appInfoLocalizations/{id}
-DELETE /v1/appPreviewSets/{id}
-DELETE /v1/appPreviews/{id}
-DELETE /v1/appScreenshotSets/{id}
-DELETE /v1/appStoreReviewAttachments/{id}
 DELETE /v1/appStoreVersionLocalizations/{id}
 DELETE /v1/appStoreVersionLocalizations/{id}/relationships/searchKeywords
 DELETE /v1/appStoreVersionSubmissions/{id}
-DELETE /v1/appStoreVersions/{id}
 DELETE /v1/betaBuildLocalizations/{id}
 DELETE /v1/betaFeedbackCrashSubmissions/{id}
 DELETE /v1/betaFeedbackScreenshotSubmissions/{id}
 DELETE /v1/betaRecruitmentCriteria/{id}
-DELETE /v1/betaTesters/{id}/relationships/apps
-DELETE /v1/betaTesters/{id}/relationships/betaGroups
-DELETE /v1/betaTesters/{id}/relationships/builds
-DELETE /v1/builds/{id}/relationships/betaGroups
-DELETE /v1/builds/{id}/relationships/individualTesters
 DELETE /v1/certificates/{id}
 DELETE /v1/ciProducts/{id}
 DELETE /v1/ciWorkflows/{id}
 DELETE /v1/endUserLicenseAgreements/{id}
-DELETE /v1/reviewSubmissionItems/{id}
 GET /v1/accessibilityDeclarations/{id}
 GET /v1/analyticsReportInstances/{id}
 GET /v1/analyticsReportRequests/{id}
@@ -104,48 +123,25 @@ GET /v1/appAssetLibraryPlacements/{id}
 GET /v1/appAssetLibraryRefData/{id}
 GET /v1/appAssetLibraryVideos/{id}
 GET /v1/appAssetLibraryVideos/{id}/placements
-GET /v1/appCategories/{id}
-GET /v1/appCategories/{id}/parent
-GET /v1/appCategories/{id}/subcategories
 GET /v1/appEncryptionDeclarationDocuments/{id}
-GET /v1/appEncryptionDeclarations
 GET /v1/appEncryptionDeclarations/{id}
 GET /v1/appEncryptionDeclarations/{id}/app
 GET /v1/appEncryptionDeclarations/{id}/appEncryptionDeclarationDocument
 GET /v1/appInfoLocalizations/{id}
 GET /v1/appInfos/{id}
-GET /v1/appInfos/{id}/ageRatingDeclaration
-GET /v1/appInfos/{id}/primaryCategory
-GET /v1/appInfos/{id}/primarySubcategoryOne
-GET /v1/appInfos/{id}/primarySubcategoryTwo
-GET /v1/appInfos/{id}/secondaryCategory
-GET /v1/appInfos/{id}/secondarySubcategoryOne
-GET /v1/appInfos/{id}/secondarySubcategoryTwo
 GET /v1/appInfos/{id}/territoryAgeRatings
-GET /v1/appPreviewSets/{id}
-GET /v1/appPreviewSets/{id}/appPreviews
-GET /v1/appPreviews/{id}
-GET /v1/appScreenshotSets/{id}
-GET /v1/appScreenshotSets/{id}/appScreenshots
-GET /v1/appScreenshots/{id}
 GET /v1/appStoreReviewAttachments/{id}
 GET /v1/appStoreReviewDetails/{id}
-GET /v1/appStoreReviewDetails/{id}/appStoreReviewAttachments
-GET /v1/appStoreVersionLocalizations/{id}/appPreviewSets
 GET /v1/appStoreVersionLocalizations/{id}/searchKeywords
 GET /v1/appStoreVersions/{id}/customerReviews
 GET /v1/appTags/{id}/territories
 GET /v1/apps/{id}/accessibilityDeclarations
 GET /v1/apps/{id}/analyticsReportRequests
-GET /v1/apps/{id}/appEncryptionDeclarations
 GET /v1/apps/{id}/appTags
 GET /v1/apps/{id}/betaAppLocalizations
 GET /v1/apps/{id}/betaAppReviewDetail
-GET /v1/apps/{id}/betaGroups
 GET /v1/apps/{id}/betaLicenseAgreement
-GET /v1/apps/{id}/builds
 GET /v1/apps/{id}/ciProduct
-GET /v1/apps/{id}/customerReviewSummarizations
 GET /v1/apps/{id}/endUserLicenseAgreement
 GET /v1/apps/{id}/performanceOverviews
 GET /v1/apps/{id}/preReleaseVersions
@@ -159,7 +155,6 @@ GET /v1/betaAppReviewSubmissions/{id}
 GET /v1/betaAppReviewSubmissions/{id}/build
 GET /v1/betaBuildLocalizations/{id}
 GET /v1/betaBuildLocalizations/{id}/build
-GET /v1/betaCrashLogs/{id}
 GET /v1/betaGroups/{id}
 GET /v1/betaGroups/{id}/app
 GET /v1/betaGroups/{id}/betaRecruitmentCriteria
@@ -170,9 +165,6 @@ GET /v1/betaLicenseAgreements
 GET /v1/betaLicenseAgreements/{id}
 GET /v1/betaLicenseAgreements/{id}/app
 GET /v1/betaRecruitmentCriterionOptions
-GET /v1/betaTesters/{id}
-GET /v1/betaTesters/{id}/apps
-GET /v1/betaTesters/{id}/betaGroups
 GET /v1/betaTesters/{id}/builds
 GET /v1/betaTesters/{id}/metrics/betaTesterUsages
 GET /v1/buildBetaDetails/{id}
@@ -185,7 +177,6 @@ GET /v1/builds/{id}/betaAppReviewSubmission
 GET /v1/builds/{id}/betaBuildLocalizations
 GET /v1/builds/{id}/buildBetaDetail
 GET /v1/builds/{id}/icons
-GET /v1/builds/{id}/individualTesters
 GET /v1/builds/{id}/preReleaseVersion
 GET /v1/bundleIds/{id}/app
 GET /v1/ciArtifacts/{id}
@@ -210,7 +201,6 @@ GET /v1/ciXcodeVersions
 GET /v1/ciXcodeVersions/{id}
 GET /v1/ciXcodeVersions/{id}/macOsVersions
 GET /v1/customerReviewResponses/{id}
-GET /v1/customerReviews/{id}
 GET /v1/customerReviews/{id}/response
 GET /v1/devices/{id}
 GET /v1/endUserLicenseAgreements/{id}
@@ -220,43 +210,21 @@ GET /v1/preReleaseVersions/{id}
 GET /v1/preReleaseVersions/{id}/app
 GET /v1/preReleaseVersions/{id}/builds
 GET /v1/profiles/{id}/bundleId
-GET /v1/reviewSubmissions/{id}
-GET /v1/reviewSubmissions/{id}/items
-GET /v1/territories
 PATCH /v1/accessibilityDeclarations/{id}
 PATCH /v1/appAssetLibraryVideos/{id}
 PATCH /v1/appEncryptionDeclarationDocuments/{id}
-PATCH /v1/appPreviewSets/{id}/relationships/appPreviews
-PATCH /v1/appPreviews/{id}
-PATCH /v1/appScreenshotSets/{id}/relationships/appScreenshots
-PATCH /v1/appStoreReviewAttachments/{id}
-PATCH /v1/appStoreVersions/{id}/relationships/build
 PATCH /v1/appTags/{id}
 PATCH /v1/betaLicenseAgreements/{id}
 PATCH /v1/betaRecruitmentCriteria/{id}
-PATCH /v1/buildBetaDetails/{id}
-PATCH /v1/builds/{id}/relationships/appEncryptionDeclaration
 PATCH /v1/certificates/{id}
 PATCH /v1/ciWorkflows/{id}
 PATCH /v1/endUserLicenseAgreements/{id}
-PATCH /v1/reviewSubmissionItems/{id}
 POST /v1/accessibilityDeclarations
 POST /v1/appAssetLibraryPlacementOrderingRequests
 POST /v1/appAssetLibraryVideos
 POST /v1/appEncryptionDeclarationDocuments
-POST /v1/appEncryptionDeclarations
-POST /v1/appEncryptionDeclarations/{id}/relationships/builds
-POST /v1/appPreviewSets
-POST /v1/appPreviews
-POST /v1/appStoreReviewAttachments
 POST /v1/appStoreVersionLocalizations/{id}/relationships/searchKeywords
 POST /v1/betaRecruitmentCriteria
-POST /v1/betaTesterInvitations
-POST /v1/betaTesters/{id}/relationships/betaGroups
-POST /v1/betaTesters/{id}/relationships/builds
-POST /v1/buildBetaNotifications
-POST /v1/builds/{id}/relationships/betaGroups
-POST /v1/builds/{id}/relationships/individualTesters
 POST /v1/ciBuildRuns
 POST /v1/ciWorkflows
 POST /v1/endUserLicenseAgreements
