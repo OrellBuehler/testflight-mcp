@@ -99,6 +99,8 @@ impl AppStoreConnectClient {
     fn build_url(&self, path: &str, params: &Params) -> Result<Url> {
         let full = if path.starts_with("http") {
             path.to_string()
+        } else if path.starts_with("/v2/") || path.starts_with("/v3/") {
+            format!("{}{path}", self.base_url.trim_end_matches("/v1"))
         } else {
             format!("{}{path}", self.base_url)
         };
@@ -242,6 +244,13 @@ impl AppStoreConnectClient {
             .request(url, Method::PATCH, &[], Some(body.to_string()))
             .await?;
         self.json(res).await
+    }
+
+    pub async fn patch_no_content(&self, path: &str, body: &Value) -> Result<()> {
+        let url = self.build_url(path, &Params::new())?;
+        self.request(url, Method::PATCH, &[], Some(body.to_string()))
+            .await?;
+        Ok(())
     }
 
     pub async fn post_no_content(&self, path: &str, body: &Value) -> Result<()> {

@@ -3,15 +3,18 @@ use std::sync::Arc;
 use serde_json::{Map, Value, json};
 
 use crate::asc::client::AppStoreConnectClient;
-use crate::asc::files::{UploadRule, error_message, md5_hex, read_bytes, resolve_upload_file};
+use crate::asc::files::{
+    Algorithm, UploadFile, UploadRule, error_message, hash_file, md5_hex, read_bytes,
+    resolve_upload_file,
+};
 use crate::asc::format::{
     defined, encode_uri_component, find_included, flatten_resource, many_refs, ok, stringify,
 };
 use crate::asc::params::Params;
 use crate::error::{Error, Result};
 use crate::registry::{Args, Ctx, Registry};
-use crate::schema::{array, boolean, shape, string};
-use crate::tools::shared::{DESTRUCTIVE, READ_ONLY};
+use crate::schema::{array, boolean, enumeration, shape, string};
+use crate::tools::shared::{CREATE, DESTRUCTIVE, OVERWRITE, READ_ONLY};
 
 const SCREENSHOT_FIELDS: &str = "fileName,fileSize,assetDeliveryState,sourceFileChecksum";
 const MAX_SET_SIZE: usize = 10;
@@ -27,6 +30,40 @@ const UPLOAD_RULE: UploadRule = UploadRule {
     extensions: IMAGE_EXTENSIONS,
     max_bytes: MAX_FILE_BYTES,
 };
+
+const PREVIEW_FIELDS: &str =
+    "fileName,fileSize,mimeType,previewFrameTimeCode,assetDeliveryState,videoDeliveryState";
+const MAX_PREVIEWS_PER_SET: usize = 3;
+const PREVIEW_EXTENSIONS: &[&str] = &[".mov", ".mp4", ".m4v"];
+const PART_TIMEOUT_MS: u64 = 10 * 60 * 1000;
+const PREVIEW_TYPES: [&str; 16] = [
+    "IPHONE_67",
+    "IPHONE_61",
+    "IPHONE_65",
+    "IPHONE_58",
+    "IPHONE_55",
+    "IPHONE_47",
+    "IPHONE_40",
+    "IPHONE_35",
+    "IPAD_PRO_3GEN_129",
+    "IPAD_PRO_3GEN_11",
+    "IPAD_PRO_129",
+    "IPAD_105",
+    "IPAD_97",
+    "DESKTOP",
+    "APPLE_TV",
+    "APPLE_VISION_PRO",
+];
+const PREVIEW_UPLOAD_RULE: UploadRule = UploadRule {
+    tool: "upload_app_previews",
+    what: "app preview videos",
+    kinds: "MOV/MP4/M4V",
+    extensions: PREVIEW_EXTENSIONS,
+    max_bytes: 500 * 1024 * 1024,
+};
+const VIDEO_ATOMS: [&[u8]; 8] = [
+    b"ftyp", b"moov", b"mdat", b"wide", b"free", b"skip", b"pnot", b"junk",
+];
 
 pub struct UploadOperation {
     pub method: String,
@@ -142,6 +179,142 @@ async fn list_sets(client: &AppStoreConnectClient, localization_id: &str) -> Res
                 _ => Map::new(),
             };
             out.insert("screenshots".to_string(), Value::Array(shots));
+            Value::Object(out)
+        })
+        .collect())
+}
+
+pub async fn upload_file_asset(
+    client: &AppStoreConnectClient,
+    collection: &str,
+    resource_type: &str,
+    attributes: Value,
+    relationships: Value,
+    file: &UploadFile,
+    commit_attributes: Value,
+) -> Result<Value> {
+    let reservation = client
+        .post(
+            collection,
+            &json!({
+                "data": {
+                    "type": resource_type,
+                    "attributes": attributes,
+                    "relationships": relationships
+                }
+            }),
+        )
+        .await?;
+    let reserved = reservation.get("data").cloned().unwrap_or(Value::Null);
+    let record = format!("{collection}/{}", encode_uri_component(&id_of(&reserved)));
+    let attempt: Result<Value> = async {
+        let operations = upload_operations(reserved.get("attributes"));
+        if operations.is_empty() {
+            return Err(Error::new(
+                "App Store Connect returned no upload operations for the file",
+            ));
+        }
+        for op in operations {
+            let length = op.length.unwrap_or(0.0) as usize;
+            let part = read_bytes(&file.real, op.offset.unwrap_or(0.0) as u64, length).await?;
+            if part.len() != length {
+                return Err(Error::new(format!(
+                    "{} changed while it was being uploaded",
+                    file.name
+                )));
+            }
+            client
+                .upload_part(
+                    &op.url,
+                    &op.method,
+                    &op.headers,
+                    part,
+                    Some(PART_TIMEOUT_MS),
+                )
+                .await?;
+        }
+        let mut attributes = match commit_attributes {
+            Value::Object(map) => map,
+            _ => Map::new(),
+        };
+        attributes.insert("uploaded".to_string(), json!(true));
+        attributes.insert(
+            "sourceFileChecksum".to_string(),
+            json!(hash_file(&file.real, Algorithm::Md5).await?),
+        );
+        let committed = client
+            .patch(
+                &record,
+                &json!({
+                    "data": {
+                        "type": resource_type,
+                        "id": reserved.get("id").cloned().unwrap_or(Value::Null),
+                        "attributes": attributes
+                    }
+                }),
+            )
+            .await?;
+        let result = flatten_resource(committed.get("data"));
+        let delivery = result.get("assetDeliveryState");
+        if delivery
+            .and_then(|d| d.get("state"))
+            .and_then(Value::as_str)
+            == Some("FAILED")
+        {
+            return Err(Error::new(format!(
+                "App Store Connect rejected {}: {}",
+                file.name,
+                stringify(delivery.cloned().unwrap_or(Value::Null))
+            )));
+        }
+        Ok(result)
+    }
+    .await;
+    match attempt {
+        Ok(result) => Ok(result),
+        Err(e) => {
+            let removed = client.delete(&record, None).await.is_ok();
+            let tail = if removed {
+                "The reserved upload was removed again."
+            } else {
+                "The reserved upload could not be removed."
+            };
+            Err(Error::new(format!(
+                "Upload failed: {}. {tail}",
+                error_message(&e)
+            )))
+        }
+    }
+}
+
+async fn list_preview_sets(
+    client: &AppStoreConnectClient,
+    localization_id: &str,
+) -> Result<Vec<Value>> {
+    let path = format!(
+        "/appStoreVersionLocalizations/{}/appPreviewSets",
+        encode_uri_component(localization_id)
+    );
+    let params = Params::new()
+        .set("include", "appPreviews")
+        .set("fields[appPreviews]", PREVIEW_FIELDS)
+        .set("limit", 50);
+    let all = client.get_all_default(&path, &params).await?;
+    Ok(all
+        .data
+        .iter()
+        .map(|set| {
+            let previews: Vec<Value> =
+                many_refs(set.get("relationships").and_then(|r| r.get("appPreviews")))
+                    .into_iter()
+                    .filter_map(|r| find_included(&all.included, Some(r)))
+                    .map(|p| flatten_resource(Some(p)))
+                    .collect();
+            let mut out = match flatten_resource(Some(set)) {
+                Value::Object(map) => map,
+                _ => Map::new(),
+            };
+            out.insert("previews".to_string(), Value::Array(previews));
             Value::Object(out)
         })
         .collect())
@@ -407,6 +580,22 @@ pub fn register(r: &mut Registry, ctx: &Ctx) {
         },
     );
 
+    r.tool(
+        "list_app_preview_sets",
+        "List the App Store app preview (video) sets of an App Store version localization: one set per preview type (e.g. IPHONE_67, IPAD_PRO_3GEN_129, APPLE_TV) with its previews in display order, including each preview's file name, mime type and processing state (assetDeliveryState, videoDeliveryState).",
+        shape(vec![(
+            "localization_id",
+            string().describe(
+                "App Store version localization ID (from list_app_store_version_localizations)",
+            ),
+        )]),
+        READ_ONLY,
+        |ctx, a| async move {
+            let sets = list_preview_sets(&ctx.client, a.req("localization_id")).await?;
+            Ok(ok(json!({ "count": sets.len(), "sets": sets })))
+        },
+    );
+
     if !ctx.allow_writes {
         return;
     }
@@ -451,5 +640,218 @@ pub fn register(r: &mut Registry, ctx: &Ctx) {
         ]),
         DESTRUCTIVE,
         |ctx, a| async move { upload_screenshots(ctx, a).await },
+    );
+
+    r.tool(
+        "upload_app_previews",
+        "Writes. Upload local .mov/.mp4/.m4v files as App Store app previews to one preview type of an App Store version localization, in the given order. Files must be inside the directory set in ASC_UPLOAD_DIR (max 500 MB each; Apple checks length, resolution and codec). Creates the preview set if it does not exist. The previews are appended; a set holds at most 3, so remove old ones first with delete_app_store_media. Returns each uploaded preview with its processing state; Apple processes videos asynchronously, so check again with list_app_preview_sets. If an upload fails, the previews uploaded before it stay.",
+        shape(vec![
+            (
+                "localization_id",
+                string().describe(
+                    "App Store version localization ID (from list_app_store_version_localizations)",
+                ),
+            ),
+            (
+                "preview_type",
+                enumeration(&PREVIEW_TYPES).describe("Preview type, e.g. IPHONE_67 or IPAD_PRO_3GEN_129"),
+            ),
+            (
+                "file_paths",
+                array(string())
+                    .min(1)
+                    .max(MAX_PREVIEWS_PER_SET as u64)
+                    .describe(
+                        "Paths of the .mov/.mp4/.m4v files inside ASC_UPLOAD_DIR (absolute, or relative to it), in display order",
+                    ),
+            ),
+            (
+                "preview_frame_time_code",
+                string()
+                    .optional()
+                    .describe("Time code of the poster frame, e.g. '00:00:05:00'"),
+            ),
+        ]),
+        CREATE,
+        |ctx, a| async move {
+            let client = &ctx.client;
+            let localization_id = a.req("localization_id");
+            let preview_type = a.req("preview_type");
+            let frame = a.truthy("preview_frame_time_code");
+            let mut files = Vec::new();
+            for path in a.strings("file_paths") {
+                let file =
+                    resolve_upload_file(ctx.upload_dir.as_deref(), &path, &PREVIEW_UPLOAD_RULE)
+                        .await?;
+                let head = read_bytes(&file.real, 0, 8).await?;
+                if head.len() < 8 || !VIDEO_ATOMS.contains(&&head[4..8]) {
+                    return Err(Error::new(format!("{path} is not a MOV/MP4/M4V video")));
+                }
+                files.push(file);
+            }
+            let sets = list_preview_sets(client, localization_id).await?;
+            let existing = sets
+                .into_iter()
+                .find(|s| s.get("previewType").and_then(Value::as_str) == Some(preview_type));
+            let present = existing
+                .as_ref()
+                .and_then(|s| s.get("previews"))
+                .and_then(Value::as_array)
+                .map_or(0, Vec::len);
+            if present + files.len() > MAX_PREVIEWS_PER_SET {
+                return Err(Error::new(format!(
+                    "The {preview_type} set already has {present} previews; adding {} would exceed {MAX_PREVIEWS_PER_SET}. Remove some first with delete_app_store_media.",
+                    files.len()
+                )));
+            }
+            let set_id = match &existing {
+                Some(set) => id_of(set),
+                None => {
+                    let created = client
+                        .post(
+                            "/appPreviewSets",
+                            &json!({
+                                "data": {
+                                    "type": "appPreviewSets",
+                                    "attributes": { "previewType": preview_type },
+                                    "relationships": {
+                                        "appStoreVersionLocalization": {
+                                            "data": { "type": "appStoreVersionLocalizations", "id": localization_id }
+                                        }
+                                    }
+                                }
+                            }),
+                        )
+                        .await?;
+                    created
+                        .pointer("/data/id")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_string()
+                }
+            };
+            let mut uploaded: Vec<Value> = Vec::new();
+            for file in &files {
+                let mime = match file.extension.as_str() {
+                    ".mov" => "video/quicktime",
+                    ".m4v" => "video/x-m4v",
+                    _ => "video/mp4",
+                };
+                let mut attributes = Map::new();
+                attributes.insert("fileName".to_string(), json!(file.name));
+                attributes.insert("fileSize".to_string(), json!(file.size));
+                attributes.insert("mimeType".to_string(), json!(mime));
+                if let Some(frame) = frame {
+                    attributes.insert("previewFrameTimeCode".to_string(), json!(frame));
+                }
+                let result = upload_file_asset(
+                    client,
+                    "/appPreviews",
+                    "appPreviews",
+                    Value::Object(attributes),
+                    json!({ "appPreviewSet": { "data": { "type": "appPreviewSets", "id": set_id } } }),
+                    file,
+                    json!({}),
+                )
+                .await
+                .map_err(|e| {
+                    Error::new(format!(
+                        "{}. Uploaded before it: {}",
+                        error_message(&e),
+                        if uploaded.is_empty() {
+                            "none".to_string()
+                        } else {
+                            uploaded.iter().map(id_of).collect::<Vec<_>>().join(", ")
+                        }
+                    ))
+                })?;
+                uploaded.push(defined(vec![
+                    ("id", result.get("id").cloned()),
+                    ("fileName", result.get("fileName").cloned()),
+                    ("assetDeliveryState", result.get("assetDeliveryState").cloned()),
+                    ("videoDeliveryState", result.get("videoDeliveryState").cloned()),
+                ]));
+            }
+            Ok(ok(json!({
+                "previewSetId": set_id,
+                "previewType": preview_type,
+                "uploaded": uploaded,
+            })))
+        },
+    );
+
+    r.tool(
+        "delete_app_store_media",
+        "Writes, destructive and permanent. Delete App Store listing media: one screenshot, one app preview, or a whole screenshot set or preview set with everything in it. Ids come from list_app_screenshot_sets and list_app_preview_sets.",
+        shape(vec![
+            (
+                "kind",
+                enumeration(&["screenshot", "screenshot_set", "preview", "preview_set"])
+                    .describe("What to delete"),
+            ),
+            (
+                "id",
+                string().describe("ID of the screenshot, screenshot set, preview or preview set"),
+            ),
+        ]),
+        DESTRUCTIVE,
+        |ctx, a| async move {
+            let collection = match a.req("kind") {
+                "screenshot" => "appScreenshots",
+                "screenshot_set" => "appScreenshotSets",
+                "preview" => "appPreviews",
+                _ => "appPreviewSets",
+            };
+            let id = a.req("id");
+            ctx.client
+                .delete(&format!("/{collection}/{}", encode_uri_component(id)), None)
+                .await?;
+            Ok(ok(json!({ "deleted": id, "kind": a.req("kind") })))
+        },
+    );
+
+    r.tool(
+        "reorder_app_store_media",
+        "Writes. Set the display order of the screenshots in a screenshot set or of the previews in a preview set. Pass every id of the set in the new order. Ids come from list_app_screenshot_sets and list_app_preview_sets. Returns nothing on success.",
+        shape(vec![
+            (
+                "kind",
+                enumeration(&["screenshots", "previews"]).describe("What to reorder"),
+            ),
+            (
+                "set_id",
+                string().describe("Screenshot set ID or preview set ID"),
+            ),
+            (
+                "ids",
+                array(string())
+                    .min(1)
+                    .describe("All screenshot or preview IDs of the set, in the new order"),
+            ),
+        ]),
+        OVERWRITE,
+        |ctx, a| async move {
+            let (set_path, item_type) = match a.req("kind") {
+                "screenshots" => ("appScreenshotSets", "appScreenshots"),
+                _ => ("appPreviewSets", "appPreviews"),
+            };
+            let set_id = a.req("set_id");
+            let ids = a.strings("ids");
+            ctx.client
+                .patch_no_content(
+                    &format!(
+                        "/{set_path}/{}/relationships/{item_type}",
+                        encode_uri_component(set_id)
+                    ),
+                    &json!({
+                        "data": ids
+                            .iter()
+                            .map(|id| json!({ "type": item_type, "id": id }))
+                            .collect::<Vec<_>>()
+                    }),
+                )
+                .await?;
+            Ok(ok(json!({ "setId": set_id, "order": ids })))
+        },
     );
 }
