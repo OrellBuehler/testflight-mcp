@@ -1,14 +1,28 @@
 use serde_json::{Map, Value, json};
 
+use crate::asc::files::{UploadRule, resolve_upload_file};
 use crate::asc::format::{defined, encode_uri_component, flatten_resource, ok};
 use crate::asc::params::Params;
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::registry::{Args, Ctx, Registry};
 use crate::schema::{Field, boolean, enumeration, shape, string};
+use crate::tools::screenshots::upload_file_asset;
 use crate::tools::shared::{CREATE, DESTRUCTIVE, OVERWRITE};
 use rmcp::model::CallToolResult;
 
 const REVIEW_DETAIL_FIELDS: &str = "contactFirstName,contactLastName,contactPhone,contactEmail,demoAccountName,demoAccountRequired,notes";
+
+const ATTACHMENT_EXTENSIONS: &[&str] = &[
+    ".pdf", ".doc", ".docx", ".rtf", ".txt", ".pages", ".xls", ".xlsx", ".numbers", ".png", ".jpg",
+    ".jpeg", ".mov", ".mp4",
+];
+const ATTACHMENT_RULE: UploadRule = UploadRule {
+    tool: "upload_app_store_review_attachment",
+    what: "review attachments",
+    kinds: "PDF/document/image/video",
+    extensions: ATTACHMENT_EXTENSIONS,
+    max_bytes: 100 * 1024 * 1024,
+};
 
 fn platform() -> Field {
     enumeration(&["IOS", "MAC_OS", "TV_OS", "VISION_OS"])
@@ -470,6 +484,232 @@ pub fn register(r: &mut Registry, ctx: &Ctx) {
                 .post("/appStoreVersionReleaseRequests", &body)
                 .await?;
             Ok(ok(flatten_resource(res.get("data"))))
+        },
+    );
+
+    r.tool(
+        "delete_app_store_version",
+        "Writes, destructive and permanent. Delete an App Store version that has not been released (e.g. one in PREPARE_FOR_SUBMISSION or DEVELOPER_REJECTED) together with its localized text and screenshots. Released versions cannot be deleted. Version ids come from list_app_store_versions.",
+        shape(vec![(
+            "version_id",
+            string().describe("App Store version ID (from list_app_store_versions)"),
+        )]),
+        DESTRUCTIVE,
+        |ctx, a| async move {
+            let id = a.req("version_id");
+            ctx.client
+                .delete(&format!("/appStoreVersions/{}", encode_uri_component(id)), None)
+                .await?;
+            Ok(ok(json!({ "deleted": id })))
+        },
+    );
+
+    r.tool(
+        "update_review_submission_item",
+        "Writes, destructive. Change an item of a review submission: mark it resolved (after fixing the issue Apple raised, so it can be resubmitted) and/or remove it from the submission. Removing an item takes its version out of the submission; use delete_review_submission_item to delete an item that was never submitted. Item ids come from get_review_submission or list_review_submission_items.",
+        shape(vec![
+            (
+                "item_id",
+                string().describe("Review submission item ID"),
+            ),
+            (
+                "resolved",
+                boolean()
+                    .optional()
+                    .describe("Mark the item's rejection issues as resolved"),
+            ),
+            (
+                "removed",
+                boolean()
+                    .optional()
+                    .describe("Remove the item from the submission"),
+            ),
+        ]),
+        DESTRUCTIVE,
+        |ctx, a| async move {
+            let attributes = defined(vec![
+                ("resolved", given(&a, "resolved")),
+                ("removed", given(&a, "removed")),
+            ]);
+            if attributes.as_object().is_some_and(Map::is_empty) {
+                return Ok(crate::asc::format::err("Pass resolved and/or removed."));
+            }
+            patch_resource(
+                &ctx,
+                "/reviewSubmissionItems",
+                "reviewSubmissionItems",
+                a.req("item_id"),
+                attributes,
+            )
+            .await
+        },
+    );
+
+    r.tool(
+        "delete_review_submission_item",
+        "Writes, destructive. Delete an item from a review submission that has not been submitted yet. Item ids come from get_review_submission or list_review_submission_items.",
+        shape(vec![(
+            "item_id",
+            string().describe("Review submission item ID"),
+        )]),
+        DESTRUCTIVE,
+        |ctx, a| async move {
+            let id = a.req("item_id");
+            ctx.client
+                .delete(
+                    &format!("/reviewSubmissionItems/{}", encode_uri_component(id)),
+                    None,
+                )
+                .await?;
+            Ok(ok(json!({ "deleted": id })))
+        },
+    );
+
+    r.tool(
+        "upload_app_store_review_attachment",
+        "Writes. Attach a local file (PDF, Office/iWork document, image, .mov/.mp4 video) to the App Review information of an App Store version, for example a demo video or sign-in instructions for the reviewers. The file must be inside the directory set in ASC_UPLOAD_DIR (max 100 MB). The version needs review information first (update_app_store_review_detail). Apple processes the upload asynchronously; check list_app_store_review_attachments. Nothing is submitted for review.",
+        shape(vec![
+            (
+                "version_id",
+                string().describe("App Store version ID (from list_app_store_versions)"),
+            ),
+            (
+                "file_path",
+                string().describe(
+                    "Path of the file inside ASC_UPLOAD_DIR (absolute, or relative to it)",
+                ),
+            ),
+        ]),
+        CREATE,
+        |ctx, a| async move {
+            let client = &ctx.client;
+            let file = resolve_upload_file(
+                ctx.upload_dir.as_deref(),
+                a.req("file_path"),
+                &ATTACHMENT_RULE,
+            )
+            .await?;
+            let lookup = client
+                .get(
+                    &format!(
+                        "/appStoreVersions/{}/appStoreReviewDetail",
+                        encode_uri_component(a.req("version_id"))
+                    ),
+                    &Params::new().set("fields[appStoreReviewDetails]", "notes"),
+                )
+                .await;
+            let detail_id = match lookup {
+                Ok(found) => found
+                    .pointer("/data/id")
+                    .and_then(Value::as_str)
+                    .map(str::to_string),
+                Err(e) if is_not_found(&e.to_string()) => None,
+                Err(e) => return Err(e),
+            };
+            let Some(detail_id) = detail_id else {
+                return Err(Error::new(
+                    "The version has no App Review information yet. Create it with update_app_store_review_detail first.",
+                ));
+            };
+            let result = upload_file_asset(
+                client,
+                "/appStoreReviewAttachments",
+                "appStoreReviewAttachments",
+                json!({ "fileName": file.name, "fileSize": file.size }),
+                json!({ "appStoreReviewDetail": { "data": { "type": "appStoreReviewDetails", "id": detail_id } } }),
+                &file,
+                json!({}),
+            )
+            .await?;
+            Ok(ok(result))
+        },
+    );
+
+    r.tool(
+        "delete_app_store_review_attachment",
+        "Writes, destructive. Delete a file attached to the App Review information of a version. Attachment ids come from list_app_store_review_attachments.",
+        shape(vec![(
+            "attachment_id",
+            string().describe("Attachment ID (from list_app_store_review_attachments)"),
+        )]),
+        DESTRUCTIVE,
+        |ctx, a| async move {
+            let id = a.req("attachment_id");
+            ctx.client
+                .delete(
+                    &format!("/appStoreReviewAttachments/{}", encode_uri_component(id)),
+                    None,
+                )
+                .await?;
+            Ok(ok(json!({ "deleted": id })))
+        },
+    );
+
+    r.tool(
+        "create_app_encryption_declaration",
+        "Writes. Create an export compliance (app encryption) declaration for an app, for apps that use non-exempt encryption. Apple reviews it; once approved, attach it to builds with assign_build_encryption_declaration. Describe how the app uses encryption and answer whether it contains proprietary or non-Apple third-party cryptography. Returns the declaration with its id and state. Existing ones are listed by list_app_encryption_declarations.",
+        shape(vec![
+            ("app_id", string().describe("App Store Connect app ID (from list_apps)")),
+            (
+                "app_description",
+                string().describe("How the app uses encryption"),
+            ),
+            (
+                "contains_proprietary_cryptography",
+                boolean().describe("The app contains proprietary or non-standard cryptography"),
+            ),
+            (
+                "contains_third_party_cryptography",
+                boolean().describe("The app contains third-party cryptography"),
+            ),
+            (
+                "available_on_french_store",
+                boolean().describe("The app is available on the French App Store"),
+            ),
+        ]),
+        CREATE,
+        |ctx, a| async move {
+            let body = json!({
+                "data": {
+                    "type": "appEncryptionDeclarations",
+                    "attributes": {
+                        "appDescription": a.req("app_description"),
+                        "containsProprietaryCryptography": a.bool("contains_proprietary_cryptography"),
+                        "containsThirdPartyCryptography": a.bool("contains_third_party_cryptography"),
+                        "availableOnFrenchStore": a.bool("available_on_french_store"),
+                    },
+                    "relationships": { "app": { "data": { "type": "apps", "id": a.req("app_id") } } }
+                }
+            });
+            let res = ctx.client.post("/appEncryptionDeclarations", &body).await?;
+            Ok(ok(flatten_resource(res.get("data"))))
+        },
+    );
+
+    r.tool(
+        "assign_build_encryption_declaration",
+        "Writes. Attach an export compliance declaration to a build, replacing the one it had. Declaration ids come from list_app_encryption_declarations, build ids from list_builds. Returns nothing on success.",
+        shape(vec![
+            ("build_id", string().describe("Build ID (from list_builds)")),
+            (
+                "declaration_id",
+                string().describe("Declaration ID (from list_app_encryption_declarations)"),
+            ),
+        ]),
+        OVERWRITE,
+        |ctx, a| async move {
+            let build_id = a.req("build_id");
+            let declaration_id = a.req("declaration_id");
+            ctx.client
+                .patch_no_content(
+                    &format!(
+                        "/builds/{}/relationships/appEncryptionDeclaration",
+                        encode_uri_component(build_id)
+                    ),
+                    &json!({ "data": { "type": "appEncryptionDeclarations", "id": declaration_id } }),
+                )
+                .await?;
+            Ok(ok(json!({ "buildId": build_id, "declarationId": declaration_id })))
         },
     );
 }

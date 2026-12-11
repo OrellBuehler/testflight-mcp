@@ -55,7 +55,14 @@ async fn registers_nothing_unless_writes_are_allowed() {
             "create_phased_release",
             "update_phased_release",
             "delete_phased_release",
-            "release_app_store_version"
+            "release_app_store_version",
+            "delete_app_store_version",
+            "update_review_submission_item",
+            "delete_review_submission_item",
+            "upload_app_store_review_attachment",
+            "delete_app_store_review_attachment",
+            "create_app_encryption_declaration",
+            "assign_build_encryption_declaration"
         ]
     );
 }
@@ -656,4 +663,251 @@ async fn reports_apple_errors() {
         .await;
     assert!(is_error(&res));
     assert_eq!(text(&res), "Error: 409 Conflict: STATE_ERROR");
+}
+
+#[tokio::test]
+async fn delete_app_store_version_deletes_the_version() {
+    let h = writes().await;
+    mock(&h, "DELETE", "/v1/appStoreVersions/V1", 204, Value::Null).await;
+    let res = h
+        .call("delete_app_store_version", json!({ "version_id": "V1" }))
+        .await;
+    assert_eq!(h.requests().await[0].method, "DELETE");
+    assert_eq!(payload(&res)["deleted"], "V1");
+}
+
+#[tokio::test]
+async fn update_review_submission_item_patches_resolved_and_removed() {
+    let h = writes().await;
+    mock(
+        &h,
+        "PATCH",
+        "/v1/reviewSubmissionItems/IT1",
+        200,
+        resource("reviewSubmissionItems", "IT1"),
+    )
+    .await;
+    h.call(
+        "update_review_submission_item",
+        json!({ "item_id": "IT1", "resolved": true, "removed": false }),
+    )
+    .await;
+    assert_eq!(
+        body_of(&h.requests().await[0]),
+        json!({ "data": { "type": "reviewSubmissionItems", "id": "IT1", "attributes": { "resolved": true, "removed": false } } })
+    );
+}
+
+#[tokio::test]
+async fn update_review_submission_item_needs_a_field() {
+    let h = writes().await;
+    let res = h
+        .call("update_review_submission_item", json!({ "item_id": "IT1" }))
+        .await;
+    assert!(is_error(&res));
+    assert!(h.requests().await.is_empty());
+}
+
+#[tokio::test]
+async fn delete_review_submission_item_deletes_the_item() {
+    let h = writes().await;
+    mock(
+        &h,
+        "DELETE",
+        "/v1/reviewSubmissionItems/IT1",
+        204,
+        Value::Null,
+    )
+    .await;
+    let res = h
+        .call("delete_review_submission_item", json!({ "item_id": "IT1" }))
+        .await;
+    assert_eq!(payload(&res)["deleted"], "IT1");
+}
+
+#[tokio::test]
+async fn upload_app_store_review_attachment_reserves_uploads_and_commits() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("demo.pdf");
+    std::fs::write(&file, b"%PDF-1.4 demo").unwrap();
+    let root = dir.path().to_string_lossy().into_owned();
+    let h = setup_with(release::register, move |ctx| {
+        ctx.allow_writes = true;
+        ctx.upload_dir = Some(root);
+    })
+    .await;
+    let origin = h.server.uri();
+    mock(
+        &h,
+        "GET",
+        "/v1/appStoreVersions/V1/appStoreReviewDetail",
+        200,
+        resource("appStoreReviewDetails", "RD1"),
+    )
+    .await;
+    mock(
+        &h,
+        "POST",
+        "/v1/appStoreReviewAttachments",
+        201,
+        json!({ "data": { "type": "appStoreReviewAttachments", "id": "AT1", "attributes": { "uploadOperations": [
+            { "method": "PUT", "url": format!("{origin}/upload/a"), "offset": 0, "length": 13 }
+        ] } } }),
+    )
+    .await;
+    mock(&h, "PUT", "/upload/a", 200, Value::Null).await;
+    mock(
+        &h,
+        "PATCH",
+        "/v1/appStoreReviewAttachments/AT1",
+        200,
+        json!({ "data": { "type": "appStoreReviewAttachments", "id": "AT1", "attributes": { "fileName": "demo.pdf" } } }),
+    )
+    .await;
+    let res = h
+        .call(
+            "upload_app_store_review_attachment",
+            json!({ "version_id": "V1", "file_path": file.to_string_lossy() }),
+        )
+        .await;
+    assert!(!is_error(&res), "{}", text(&res));
+    let requests = h.requests().await;
+    let reserved = body_of(&requests[1]);
+    assert_eq!(
+        reserved["data"]["attributes"],
+        json!({ "fileName": "demo.pdf", "fileSize": 13 })
+    );
+    assert_eq!(
+        reserved["data"]["relationships"]["appStoreReviewDetail"]["data"]["id"],
+        "RD1"
+    );
+    let committed = body_of(&requests[3]);
+    assert_eq!(committed["data"]["attributes"]["uploaded"], true);
+    assert!(committed["data"]["attributes"]["sourceFileChecksum"].is_string());
+    assert_eq!(payload(&res)["fileName"], "demo.pdf");
+}
+
+#[tokio::test]
+async fn upload_app_store_review_attachment_needs_a_review_detail() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("demo.pdf");
+    std::fs::write(&file, b"%PDF-1.4 demo").unwrap();
+    let root = dir.path().to_string_lossy().into_owned();
+    let h = setup_with(release::register, move |ctx| {
+        ctx.allow_writes = true;
+        ctx.upload_dir = Some(root);
+    })
+    .await;
+    mock_failure(
+        &h,
+        "GET",
+        "/v1/appStoreVersions/V1/appStoreReviewDetail",
+        404,
+        "{}",
+    )
+    .await;
+    let res = h
+        .call(
+            "upload_app_store_review_attachment",
+            json!({ "version_id": "V1", "file_path": file.to_string_lossy() }),
+        )
+        .await;
+    assert!(is_error(&res));
+    assert!(text(&res).contains("update_app_store_review_detail"));
+    assert_eq!(h.requests().await.len(), 1);
+}
+
+#[tokio::test]
+async fn upload_app_store_review_attachment_is_disabled_without_an_upload_dir() {
+    let h = writes().await;
+    let res = h
+        .call(
+            "upload_app_store_review_attachment",
+            json!({ "version_id": "V1", "file_path": "demo.pdf" }),
+        )
+        .await;
+    assert!(is_error(&res));
+    assert!(text(&res).contains("ASC_UPLOAD_DIR"));
+    assert!(h.requests().await.is_empty());
+}
+
+#[tokio::test]
+async fn delete_app_store_review_attachment_deletes_it() {
+    let h = writes().await;
+    mock(
+        &h,
+        "DELETE",
+        "/v1/appStoreReviewAttachments/AT1",
+        204,
+        Value::Null,
+    )
+    .await;
+    let res = h
+        .call(
+            "delete_app_store_review_attachment",
+            json!({ "attachment_id": "AT1" }),
+        )
+        .await;
+    assert_eq!(payload(&res)["deleted"], "AT1");
+}
+
+#[tokio::test]
+async fn create_app_encryption_declaration_posts_the_answers() {
+    let h = writes().await;
+    mock(
+        &h,
+        "POST",
+        "/v1/appEncryptionDeclarations",
+        201,
+        json!({ "data": { "type": "appEncryptionDeclarations", "id": "E1", "attributes": { "appEncryptionDeclarationState": "CREATED" } } }),
+    )
+    .await;
+    let res = h
+        .call(
+            "create_app_encryption_declaration",
+            json!({
+                "app_id": "A1",
+                "app_description": "TLS only",
+                "contains_proprietary_cryptography": false,
+                "contains_third_party_cryptography": true,
+                "available_on_french_store": true
+            }),
+        )
+        .await;
+    let sent = body_of(&h.requests().await[0]);
+    assert_eq!(
+        sent["data"]["attributes"],
+        json!({
+            "appDescription": "TLS only",
+            "containsProprietaryCryptography": false,
+            "containsThirdPartyCryptography": true,
+            "availableOnFrenchStore": true
+        })
+    );
+    assert_eq!(sent["data"]["relationships"]["app"]["data"]["id"], "A1");
+    assert_eq!(payload(&res)["appEncryptionDeclarationState"], "CREATED");
+}
+
+#[tokio::test]
+async fn assign_build_encryption_declaration_patches_the_relationship() {
+    let h = writes().await;
+    mock(
+        &h,
+        "PATCH",
+        "/v1/builds/B1/relationships/appEncryptionDeclaration",
+        204,
+        Value::Null,
+    )
+    .await;
+    let res = h
+        .call(
+            "assign_build_encryption_declaration",
+            json!({ "build_id": "B1", "declaration_id": "E1" }),
+        )
+        .await;
+    assert_eq!(
+        body_of(&h.requests().await[0]),
+        json!({ "data": { "type": "appEncryptionDeclarations", "id": "E1" } })
+    );
+    assert_eq!(payload(&res)["declarationId"], "E1");
 }

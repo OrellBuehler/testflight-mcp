@@ -2,7 +2,7 @@ use serde_json::{Map, Value, json};
 
 use crate::asc::client::AppStoreConnectClient;
 use crate::asc::format::{
-    count_list, encode_uri_component, find_included, flatten_resource, many_refs, ok,
+    count_list, encode_uri_component, find_included, flatten_resource, included_of, many_refs, ok,
     shape_resource, single_ref,
 };
 use crate::asc::params::Params;
@@ -19,9 +19,11 @@ const REVIEW_SUBMISSION_RELATIONSHIPS: &str = "items,appStoreVersionForReview";
 const PHASED_RELEASE_FIELDS: &str =
     "phasedReleaseState,startDate,totalPauseDuration,currentDayNumber";
 const REVIEW_DETAIL_FIELDS: &str = "contactFirstName,contactLastName,contactPhone,contactEmail,demoAccountName,demoAccountRequired,notes";
+const ATTACHMENT_FIELDS: &str = "fileName,fileSize,assetDeliveryState,sourceFileChecksum";
+const ENCRYPTION_FIELDS: &str = "appDescription,platform,usesEncryption,exempt,containsProprietaryCryptography,containsThirdPartyCryptography,availableOnFrenchStore,appEncryptionDeclarationState,codeValue,createdDate,uploadedDate";
 const BUILD_FIELDS: &str = "version,uploadedDate,processingState,expired";
 
-fn is_not_found(message: &str) -> bool {
+pub fn is_not_found(message: &str) -> bool {
     match message.strip_prefix("Error: 404") {
         Some(rest) => !rest
             .chars()
@@ -346,6 +348,138 @@ pub fn register(r: &mut Registry, _ctx: &Ctx) {
             let params = Params::new().set("fields[appStoreVersionLocalizations]", LOCALIZATION_FIELDS);
             let res = ctx.client.get(&path, &params).await?;
             Ok(ok(flatten_resource(res.get("data"))))
+        },
+    );
+
+    r.tool(
+        "get_review_submission",
+        "Get one App Review submission by ID: its state, when it was submitted, the App Store version under review and the items it contains (with the resources each item points at). Shows at most the first 50 items; use list_review_submission_items for more.",
+        shape(vec![(
+            "submission_id",
+            string().describe("Review submission ID (from list_review_submissions)"),
+        )]),
+        READ_ONLY,
+        |ctx, a| async move {
+            let params = Params::new()
+                .set("include", REVIEW_SUBMISSION_RELATIONSHIPS)
+                .set(
+                    "fields[reviewSubmissions]",
+                    format!("{REVIEW_SUBMISSION_FIELDS},{REVIEW_SUBMISSION_RELATIONSHIPS}"),
+                )
+                .set("fields[reviewSubmissionItems]", "state,appStoreVersion")
+                .set("fields[appStoreVersions]", VERSION_FIELDS)
+                .set("limit[items]", 50);
+            let path = format!(
+                "/reviewSubmissions/{}",
+                encode_uri_component(a.req("submission_id"))
+            );
+            let res = ctx.client.get(&path, &params).await?;
+            let submission = match res.get("data") {
+                Some(data) if !data.is_null() => shape_submission(data, included_of(&res)),
+                _ => Value::Null,
+            };
+            Ok(ok(submission))
+        },
+    );
+
+    r.tool(
+        "list_review_submission_items",
+        "List the items of an App Review submission (version, product page, experiment, ...) with each item's state and the resource it points at.",
+        shape(vec![
+            (
+                "submission_id",
+                string().describe("Review submission ID (from list_review_submissions)"),
+            ),
+            (
+                "limit",
+                int().min(1).max(200).optional().describe("Max items (default: 100)"),
+            ),
+        ]),
+        READ_ONLY,
+        |ctx, a| async move {
+            let params = Params::new()
+                .set("fields[reviewSubmissionItems]", "state,appStoreVersion")
+                .set("limit", a.int("limit").unwrap_or(100));
+            let path = format!(
+                "/reviewSubmissions/{}/items",
+                encode_uri_component(a.req("submission_id"))
+            );
+            let all = ctx.client.get_all_default(&path, &params).await?;
+            let items = all
+                .data
+                .iter()
+                .map(|item| {
+                    let mut flat = flatten_resource(Some(item));
+                    if let Some(map) = flat.as_object_mut() {
+                        map.insert("targets".to_string(), relationship_refs(item));
+                    }
+                    flat
+                })
+                .collect();
+            Ok(ok(count_list("items", items)))
+        },
+    );
+
+    r.tool(
+        "list_app_store_review_attachments",
+        "List the files attached to an App Store version's App Review information (e.g. a demo video or a PDF with instructions) with file name, size and upload state. Returns an empty list when the version has no review information yet.",
+        shape(vec![
+            (
+                "version_id",
+                string().describe("App Store version ID (from list_app_store_versions)"),
+            ),
+            (
+                "limit",
+                int().min(1).max(200).optional().describe("Max attachments (default: 100)"),
+            ),
+        ]),
+        READ_ONLY,
+        |ctx, a| async move {
+            let version_id = encode_uri_component(a.req("version_id"));
+            let detail = optional_resource(
+                &ctx.client,
+                format!("/appStoreVersions/{version_id}/appStoreReviewDetail"),
+                Params::new().set("fields[appStoreReviewDetails]", "notes"),
+            )
+            .await?;
+            let Some(detail_id) = detail.get("id").and_then(Value::as_str) else {
+                return Ok(ok(count_list("attachments", Vec::new())));
+            };
+            let params = Params::new()
+                .set("fields[appStoreReviewAttachments]", ATTACHMENT_FIELDS)
+                .set("limit", a.int("limit").unwrap_or(100));
+            let path = format!(
+                "/appStoreReviewDetails/{}/appStoreReviewAttachments",
+                encode_uri_component(detail_id)
+            );
+            let all = ctx.client.get_all_default(&path, &params).await?;
+            let attachments = all.data.iter().map(|d| flatten_resource(Some(d))).collect();
+            Ok(ok(count_list("attachments", attachments)))
+        },
+    );
+
+    r.tool(
+        "list_app_encryption_declarations",
+        "List the export compliance (app encryption) declarations of an app: description, whether it uses proprietary or third-party cryptography, French store availability, state and the builds covered. Declaration IDs are used by assign_build_encryption_declaration.",
+        shape(vec![
+            ("app_id", string().describe("App Store Connect app ID")),
+            (
+                "limit",
+                int().min(1).max(200).optional().describe("Max declarations (default: 100)"),
+            ),
+        ]),
+        READ_ONLY,
+        |ctx, a| async move {
+            let params = Params::new()
+                .set("filter[app]", a.req("app_id"))
+                .set("fields[appEncryptionDeclarations]", ENCRYPTION_FIELDS)
+                .set("limit", a.int("limit").unwrap_or(100));
+            let all = ctx
+                .client
+                .get_all_default("/appEncryptionDeclarations", &params)
+                .await?;
+            let declarations = all.data.iter().map(|d| flatten_resource(Some(d))).collect();
+            Ok(ok(count_list("declarations", declarations)))
         },
     );
 }
