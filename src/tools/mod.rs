@@ -7,6 +7,7 @@ pub mod feedback;
 pub mod listing;
 pub mod metadata;
 pub mod notary;
+pub mod pricing;
 pub mod provisioning;
 pub mod release;
 pub mod reviews;
@@ -31,6 +32,7 @@ pub fn register_all(r: &mut Registry, ctx: &Ctx) {
     screenshots::register(r, ctx);
     assets::register(r, ctx);
     listing::register(r, ctx);
+    pricing::register(r, ctx);
     release::register(r, ctx);
     reviews::register(r, ctx);
     uploads::register(r, ctx);
