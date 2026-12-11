@@ -80,14 +80,55 @@ pub fn register(r: &mut Registry, _ctx: &Ctx) {
         },
     );
 
-    let known = known_segment_urls.clone();
     r.tool(
-        "list_analytics_report_segments",
-        "List the downloadable segments of an analytics report (each has a presigned url, size and checksum). Pass a segment url to download_analytics_report_segment.",
+        "list_analytics_report_instances",
+        "List the instances of an analytics report (one per granularity and processing date). Pass an instance ID to list_analytics_report_segments.",
         shape(vec![
             (
                 "report_id",
                 string().describe("Analytics report ID from list_analytics_reports"),
+            ),
+            (
+                "granularity",
+                enumeration(&["DAILY", "WEEKLY", "MONTHLY"])
+                    .optional()
+                    .describe("Filter by granularity"),
+            ),
+            (
+                "processing_date",
+                string()
+                    .optional()
+                    .describe("Filter by processing date (YYYY-MM-DD)"),
+            ),
+            (
+                "limit",
+                int().min(1).max(200).optional().describe("Max instances (default: 100)"),
+            ),
+        ]),
+        READ_ONLY,
+        |ctx, a| async move {
+            let path = format!(
+                "/analyticsReports/{}/instances",
+                encode_uri_component(a.req("report_id"))
+            );
+            let params = Params::new()
+                .set("limit", a.int("limit").unwrap_or(100))
+                .when("filter[granularity]", a.str("granularity"))
+                .when("filter[processingDate]", a.str("processing_date"));
+            let all = ctx.client.get_all_default(&path, &params).await?;
+            let instances = all.data.iter().map(|d| flatten_resource(Some(d))).collect();
+            Ok(ok(count_list("instances", instances)))
+        },
+    );
+
+    let known = known_segment_urls.clone();
+    r.tool(
+        "list_analytics_report_segments",
+        "List the downloadable segments of an analytics report instance (each has a presigned url, size and checksum). Pass a segment url to download_analytics_report_segment.",
+        shape(vec![
+            (
+                "instance_id",
+                string().describe("Analytics report instance ID from list_analytics_report_instances"),
             ),
             (
                 "limit",
@@ -99,8 +140,8 @@ pub fn register(r: &mut Registry, _ctx: &Ctx) {
             let known = known.clone();
             async move {
                 let path = format!(
-                    "/analyticsReports/{}/segments",
-                    encode_uri_component(a.req("report_id"))
+                    "/analyticsReportInstances/{}/segments",
+                    encode_uri_component(a.req("instance_id"))
                 );
                 let params = Params::new().set("limit", a.int("limit").unwrap_or(100));
                 let all = ctx.client.get_all_default(&path, &params).await?;

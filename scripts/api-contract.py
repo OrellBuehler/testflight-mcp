@@ -11,7 +11,7 @@ import asc_spec
 
 METHODS = ("get", "post", "put", "patch", "delete")
 GAPS = "spec gaps"
-PREFIX = "/v1/"
+PREFIXES = ("/v1/", "/v2/", "/v3/")
 PAGINATION = {"cursor": None}
 
 
@@ -106,7 +106,7 @@ def main():
         if not method:
             continue
         tools[tool] += 1
-        if not path.startswith(PREFIX):
+        if not path.startswith(PREFIXES):
             outside.add(tool)
             continue
         template = match(ops, method, path)

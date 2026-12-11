@@ -80,16 +80,16 @@ may be escaped as `\n`). The key is read locally and used only to sign short-liv
 
 ## Configuration
 
-| Variable               | Required | Description                                                                                                                                                                                                                                                                                                                                    |
-| ---------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ASC_KEY_ID`           | yes      | App Store Connect API **Key ID**.                                                                                                                                                                                                                                                                                                              |
-| `ASC_ISSUER_ID`        | yes      | App Store Connect API **Issuer ID** (per team).                                                                                                                                                                                                                                                                                                |
-| `ASC_PRIVATE_KEY_PATH` | yes\*    | Path to the downloaded `.p8` private key file.                                                                                                                                                                                                                                                                                                 |
-| `ASC_PRIVATE_KEY`      | yes\*    | The `.p8` contents inline (alternative to the path; `\n` escapes are unescaped).                                                                                                                                                                                                                                                               |
-| `ASC_VENDOR_NUMBER`    | no       | Vendor number; required only for `download_sales_report` / `download_finance_report`.                                                                                                                                                                                                                                                          |
-| `ASC_ALLOW_WRITES`     | no       | Set to `true` or `1` to register all write tools (see the tool catalog). Off by default.                                                                                                                                                                                                                                                       |
-| `ASC_UPLOAD_DIR`       | no       | Directory the upload tools may read from; required for them. After resolving symlinks only files inside it are accepted: `.png`/`.jpg`/`.jpeg` for `upload_app_screenshots` (max 30 MB) and `upload_app_store_asset` (max 500 MB), `.ipa`/`.pkg` (max 4 GB) for `upload_build`, `.zip`/`.dmg`/`.pkg` (max 5 GB) for `submit_for_notarization`. |
-| `ASC_DOWNLOAD_DIR`     | no       | Directory `download_profile` may write `.mobileprovision` files to. Required to save a profile to disk (`return_base64` works without it); only relative paths inside it ending in `.mobileprovision` are accepted, symlinks are never followed.                                                                                               |
+| Variable               | Required | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ---------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ASC_KEY_ID`           | yes      | App Store Connect API **Key ID**.                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `ASC_ISSUER_ID`        | yes      | App Store Connect API **Issuer ID** (per team).                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `ASC_PRIVATE_KEY_PATH` | yes\*    | Path to the downloaded `.p8` private key file.                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `ASC_PRIVATE_KEY`      | yes\*    | The `.p8` contents inline (alternative to the path; `\n` escapes are unescaped).                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `ASC_VENDOR_NUMBER`    | no       | Vendor number; required only for `download_sales_report` / `download_finance_report`.                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `ASC_ALLOW_WRITES`     | no       | Set to `true` or `1` to register all write tools (see the tool catalog). Off by default.                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `ASC_UPLOAD_DIR`       | no       | Directory the upload tools may read from; required for them. After resolving symlinks only files inside it are accepted: `.png`/`.jpg`/`.jpeg` for `upload_app_screenshots` (max 30 MB) and `upload_app_store_asset` (max 500 MB), `.mov`/`.mp4`/`.m4v` for `upload_app_previews` (max 500 MB), documents, images and videos for `upload_app_store_review_attachment` (max 100 MB), `.ipa`/`.pkg` (max 4 GB) for `upload_build`, `.zip`/`.dmg`/`.pkg` (max 5 GB) for `submit_for_notarization`. |
+| `ASC_DOWNLOAD_DIR`     | no       | Directory `download_profile` may write `.mobileprovision` files to. Required to save a profile to disk (`return_base64` works without it); only relative paths inside it ending in `.mobileprovision` are accepted, symlinks are never followed.                                                                                                                                                                                                                                                |
 
 \* Provide **either** `ASC_PRIVATE_KEY_PATH` **or** `ASC_PRIVATE_KEY`.
 
@@ -185,18 +185,21 @@ registered when `ASC_ALLOW_WRITES` is set; everything else is read-only.
 | `get_screenshot_feedback`  | One screenshot submission; optionally returns the first screenshot inline as an image.                                                                                                                                                                                                                                         |
 | `get_crash_feedback`       | One crash submission with full metadata and crash-log reference.                                                                                                                                                                                                                                                               |
 | `get_crash_log`            | Download the crash log text for a crash submission.                                                                                                                                                                                                                                                                            |
+| `get_beta_crash_log`       | Download a crash log by its betaCrashLogs ID.                                                                                                                                                                                                                                                                                  |
 
 **Apps & builds**
 
-| Tool                              | Description                                                                                             |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `list_apps`                       | Apps in the account (id, name, bundleId, sku). Filter by bundle ID.                                     |
-| `get_app`                         | One app by ID.                                                                                          |
-| `list_builds`                     | TestFlight builds for an app (version, processing state, expiry) with their TestFlight beta state.      |
-| `get_build`                       | One build with its pre-release version and beta state.                                                  |
-| `list_customer_reviews`           | Public App Store reviews for a released app, with your published response. Distinct from beta feedback. |
-| `reply_to_customer_review`        | **Writes, public.** Publish (or replace) your developer response to a review.                           |
-| `delete_customer_review_response` | **Writes, destructive.** Delete your developer response to a review.                                    |
+| Tool                                  | Description                                                                                             |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `list_apps`                           | Apps in the account (id, name, bundleId, sku). Filter by bundle ID.                                     |
+| `get_app`                             | One app by ID.                                                                                          |
+| `list_builds`                         | TestFlight builds for an app (version, processing state, expiry) with their TestFlight beta state.      |
+| `get_build`                           | One build with its pre-release version and beta state.                                                  |
+| `list_customer_reviews`               | Public App Store reviews for a released app, with your published response. Distinct from beta feedback. |
+| `get_customer_review`                 | One public review by ID, with your response.                                                            |
+| `list_customer_review_summarizations` | Apple's generated review summaries per territory and platform.                                          |
+| `reply_to_customer_review`            | **Writes, public.** Publish (or replace) your developer response to a review.                           |
+| `delete_customer_review_response`     | **Writes, destructive.** Delete your developer response to a review.                                    |
 
 **Build uploads** (`upload_build` needs `ASC_ALLOW_WRITES` and `ASC_UPLOAD_DIR`)
 
@@ -216,29 +219,36 @@ registered when `ASC_ALLOW_WRITES` is set; everything else is read-only.
 | `list_beta_app_localizations`   | Tester-facing TestFlight metadata (beta description, feedback email, privacy URL).                                          |
 | `get_beta_app_review_detail`    | Beta App Review contact, demo-account requirement and review notes.                                                         |
 | `set_build_export_compliance`   | **Writes.** Answer the export compliance question (`usesNonExemptEncryption`) for a build.                                  |
+| `update_build_beta_details`     | **Writes.** Turn auto-notify on or off for a build.                                                                         |
 | `set_build_whats_new`           | **Writes.** Set a build's "What to Test" text for a locale (creates the locale if missing).                                 |
 | `update_beta_app_review_detail` | **Writes.** Set the beta review contact, demo account and review notes (the demo password is write-only).                   |
 | `set_beta_app_localization`     | **Writes.** Set the tester-facing description, feedback email and URLs for a locale (creates the locale if missing).        |
 | `delete_beta_app_localization`  | **Writes, destructive.** Delete one locale of the TestFlight app information.                                               |
 | `submit_build_for_beta_review`  | **Writes.** Submit a build for beta app review (needed for external groups).                                                |
 | `expire_build`                  | **Writes, destructive.** Expire a build so it can no longer be installed or submitted (cannot be undone).                   |
+| `send_build_beta_notification`  | **Writes.** Notify the testers of a build that it is available.                                                             |
 
 **Beta testers & groups**
 
-| Tool                             | Description                                                                                  |
-| -------------------------------- | -------------------------------------------------------------------------------------------- |
-| `list_beta_groups`               | Beta groups for an app (internal/external, public link, feedback enabled).                   |
-| `list_beta_testers`              | Beta testers (name, email, invite type, state). Filter by app/group/email.                   |
-| `list_group_testers`             | Testers in a specific beta group.                                                            |
-| `create_beta_group`              | **Writes.** Create an internal or external beta group.                                       |
-| `delete_beta_group`              | **Writes, destructive.** Delete a beta group.                                                |
-| `add_beta_tester`                | **Writes.** Create a tester by email in groups (Apple emails an invitation).                 |
-| `add_testers_to_beta_group`      | **Writes.** Add existing testers to a group.                                                 |
-| `remove_testers_from_beta_group` | **Writes, destructive.** Remove testers from a group.                                        |
-| `add_builds_to_beta_group`       | **Writes.** Make builds available to a group.                                                |
-| `remove_builds_from_beta_group`  | **Writes, destructive.** Remove builds from a group.                                         |
-| `update_beta_group`              | **Writes.** Rename a group, switch its public link or tester limit, turn feedback on or off. |
-| `remove_beta_tester`             | **Writes, destructive.** Remove a tester from one app or from the whole team.                |
+| Tool                                   | Description                                                                                  |
+| -------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `list_beta_groups`                     | Beta groups for an app (internal/external, public link, feedback enabled).                   |
+| `list_beta_testers`                    | Beta testers (name, email, invite type, state). Filter by app/group/email.                   |
+| `list_group_testers`                   | Testers in a specific beta group.                                                            |
+| `get_beta_tester`                      | One tester with the groups and apps they belong to.                                          |
+| `list_build_individual_testers`        | Testers added to a build individually, outside any group.                                    |
+| `create_beta_group`                    | **Writes.** Create an internal or external beta group.                                       |
+| `delete_beta_group`                    | **Writes, destructive.** Delete a beta group.                                                |
+| `add_beta_tester`                      | **Writes.** Create a tester by email in groups (Apple emails an invitation).                 |
+| `add_testers_to_beta_group`            | **Writes.** Add existing testers to a group.                                                 |
+| `remove_testers_from_beta_group`       | **Writes, destructive.** Remove testers from a group.                                        |
+| `add_builds_to_beta_group`             | **Writes.** Make builds available to a group.                                                |
+| `remove_builds_from_beta_group`        | **Writes, destructive.** Remove builds from a group.                                         |
+| `update_beta_group`                    | **Writes.** Rename a group, switch its public link or tester limit, turn feedback on or off. |
+| `remove_beta_tester`                   | **Writes, destructive.** Remove a tester from one app or from the whole team.                |
+| `add_individual_testers_to_build`      | **Writes.** Give individual testers access to one build.                                     |
+| `remove_individual_testers_from_build` | **Writes, destructive.** Remove individual testers from a build.                             |
+| `send_beta_tester_invitation`          | **Writes.** Send (or resend) the TestFlight invitation email to an existing tester.          |
 
 **Analytics & reports**
 
@@ -246,7 +256,8 @@ registered when `ASC_ALLOW_WRITES` is set; everything else is read-only.
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `create_analytics_report_request`   | Request an analytics report (the required first step). Returns a request ID.                           |
 | `list_analytics_reports`            | Reports available for a request, optionally filtered by category.                                      |
-| `list_analytics_report_segments`    | Downloadable segments of a report (presigned URLs).                                                    |
+| `list_analytics_report_instances`   | Instances of a report (per granularity and processing date).                                           |
+| `list_analytics_report_segments`    | Downloadable segments of a report instance (presigned URLs).                                           |
 | `download_analytics_report_segment` | Download + decompress a segment to CSV/TSV text (url must come from `list_analytics_report_segments`). |
 | `download_sales_report`             | Sales & Trends report as CSV (needs `ASC_VENDOR_NUMBER`).                                              |
 | `download_finance_report`           | Financial report as CSV (needs `ASC_VENDOR_NUMBER` and a region code).                                 |
@@ -307,16 +318,21 @@ Configure), **then** create the profile, because a profile's entitlements are fi
 | `update_app`                            | **Writes.** Content rights declaration, primary locale.                                                        |
 | `update_app_info`                       | **Writes.** Primary/secondary categories.                                                                      |
 | `update_app_info_localization`          | **Writes.** Name, subtitle, privacy policy/choices URL per locale (creates the locale if missing).             |
+| `delete_app_info_localization`          | **Writes, destructive.** Delete one locale of the App Information.                                             |
 | `update_age_rating_declaration`         | **Writes.** Age rating questionnaire answers.                                                                  |
 | `update_app_store_version`              | **Writes.** Version string, copyright, release type.                                                           |
 | `update_app_store_version_localization` | **Writes.** Description, keywords, promotional text, what's new, URLs (creates the locale if missing).         |
 
-**App Store screenshots and header assets** (`upload_app_screenshots` and `upload_app_store_asset` need `ASC_ALLOW_WRITES` and `ASC_UPLOAD_DIR`)
+**App Store screenshots, previews and header assets** (`upload_app_screenshots`, `upload_app_previews` and `upload_app_store_asset` need `ASC_ALLOW_WRITES` and `ASC_UPLOAD_DIR`)
 
 | Tool                               | Description                                                                                                                                                                                                      |
 | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `list_app_screenshot_sets`         | Screenshot sets of a localization (one per display type) with their screenshots and processing state.                                                                                                            |
+| `list_app_preview_sets`            | App preview (video) sets of a localization with their previews and processing state.                                                                                                                             |
 | `upload_app_screenshots`           | **Writes.** Uploads PNG/JPEG files from `ASC_UPLOAD_DIR` to one display type, in order. With `replace_existing` the previous screenshots are deleted only after every new one is uploaded.                       |
+| `upload_app_previews`              | **Writes.** Uploads `.mov`/`.mp4`/`.m4v` files from `ASC_UPLOAD_DIR` to one preview type of a localization (up to 3 per set).                                                                                    |
+| `delete_app_store_media`           | **Writes, destructive.** Delete a screenshot, preview, or a whole screenshot or preview set.                                                                                                                     |
+| `reorder_app_store_media`          | **Writes.** Set the display order of the screenshots or previews of a set.                                                                                                                                       |
 | `list_app_store_asset_placements`  | Asset library placements of a localization, such as the product page header and the search results asset ("Header and Search Results" tab), with state and image.                                                |
 | `get_app_asset_library_specs`      | Apple's reference data for those assets: accepted dimensions, file types, sizes and placement groups.                                                                                                            |
 | `upload_app_store_asset`           | **Writes.** Uploads a PNG/JPEG from `ASC_UPLOAD_DIR` as the product page header or search results asset of a localization. With `replace_existing` the previous placement is removed once the new one is placed. |
@@ -331,21 +347,44 @@ release flow is then: `create_app_store_version` (or `update_app_store_version` 
 `create_phased_release` before the version goes live; a version with manual release is published with
 `release_app_store_version` once it is approved.
 
-| Tool                             | Description                                                                                                                                          |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `list_review_submissions`        | What is in App Review and its state, with the version under review and the submitted items.                                                          |
-| `get_app_store_version_status`   | One call for a version's release status: attached build, submission, phased release, review contact/notes.                                           |
-| `create_app_store_version`       | **Writes.** Create an App Store version, optionally with release type and build.                                                                     |
-| `set_app_store_version_build`    | **Writes.** Attach a build to an editable version.                                                                                                   |
-| `update_app_store_review_detail` | **Writes.** Set the App Review notes, contact and demo account of a version (creates the review detail if missing; the demo password is write-only). |
-| `create_review_submission`       | **Writes.** Start a review submission for an app and platform (nothing is sent yet).                                                                 |
-| `add_review_submission_item`     | **Writes.** Add an App Store version to a submission.                                                                                                |
-| `submit_review_submission`       | **Writes, consequential.** Send the submission to App Review.                                                                                        |
-| `cancel_review_submission`       | **Writes, destructive.** Cancel a submission that is waiting for or in review.                                                                       |
-| `create_phased_release`          | **Writes.** Turn on the 7-day phased release for a version that is not released yet.                                                                 |
-| `update_phased_release`          | **Writes, consequential.** Pause or resume a phased release, or release to all users at once.                                                        |
-| `delete_phased_release`          | **Writes, destructive.** Turn phased release off again before the rollout started.                                                                   |
-| `release_app_store_version`      | **Writes, consequential.** Release an approved version that is pending developer release.                                                            |
+| Tool                                  | Description                                                                                                                                          |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list_review_submissions`             | What is in App Review and its state, with the version under review and the submitted items.                                                          |
+| `get_review_submission`               | One review submission with its state, version and items.                                                                                             |
+| `list_review_submission_items`        | The items of a review submission with their state and targets.                                                                                       |
+| `list_app_store_review_attachments`   | Files attached to the App Review information of a version.                                                                                           |
+| `list_app_encryption_declarations`    | Export compliance (encryption) declarations of an app.                                                                                               |
+| `get_app_store_version_status`        | One call for a version's release status: attached build, latest review submission, phased release, review contact/notes.                             |
+| `create_app_store_version`            | **Writes.** Create an App Store version, optionally with release type and build.                                                                     |
+| `set_app_store_version_build`         | **Writes.** Attach a build to an editable version.                                                                                                   |
+| `update_app_store_review_detail`      | **Writes.** Set the App Review notes, contact and demo account of a version (creates the review detail if missing; the demo password is write-only). |
+| `create_review_submission`            | **Writes.** Start a review submission for an app and platform (nothing is sent yet).                                                                 |
+| `add_review_submission_item`          | **Writes.** Add an App Store version to a submission.                                                                                                |
+| `submit_review_submission`            | **Writes, consequential.** Send the submission to App Review.                                                                                        |
+| `cancel_review_submission`            | **Writes, destructive.** Cancel a submission that is waiting for or in review.                                                                       |
+| `create_phased_release`               | **Writes.** Turn on the 7-day phased release for a version that is not released yet.                                                                 |
+| `update_phased_release`               | **Writes, consequential.** Pause or resume a phased release, or release to all users at once.                                                        |
+| `delete_phased_release`               | **Writes, destructive.** Turn phased release off again before the rollout started.                                                                   |
+| `release_app_store_version`           | **Writes, consequential.** Release an approved version that is pending developer release.                                                            |
+| `delete_app_store_version`            | **Writes, destructive.** Delete a version that has not been released.                                                                                |
+| `update_review_submission_item`       | **Writes, destructive.** Mark a submission item resolved and/or remove it.                                                                           |
+| `delete_review_submission_item`       | **Writes, destructive.** Delete an item from a submission that was not submitted yet.                                                                |
+| `upload_app_store_review_attachment`  | **Writes.** Attach a file from `ASC_UPLOAD_DIR` to the App Review information of a version.                                                          |
+| `delete_app_store_review_attachment`  | **Writes, destructive.** Delete a review attachment.                                                                                                 |
+| `create_app_encryption_declaration`   | **Writes.** Create an export compliance declaration for an app.                                                                                      |
+| `assign_build_encryption_declaration` | **Writes.** Attach a declaration to a build.                                                                                                         |
+
+**Pricing & availability** (`set_*` need `ASC_ALLOW_WRITES`)
+
+Enough to ship a new app: pick a price point, set the schedule, choose the territories. The rest of pricing (in-app purchases, subscriptions, price point equalizations, pre-orders) is not covered.
+
+| Tool                     | Description                                                                                                                 |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| `list_app_price_points`  | Price points of an app in one territory (customer price and proceeds); optionally only an exact price, e.g. `0.0` for free. |
+| `get_app_price_schedule` | Base territory and manual prices of an app.                                                                                 |
+| `get_app_availability`   | Whether the app is available in new territories and per territory.                                                          |
+| `set_app_price_schedule` | **Writes.** Replace the price schedule with one or more prices (price point ids), optionally with start dates.              |
+| `set_app_availability`   | **Writes.** Replace the availability with a list of territories or all territories.                                         |
 
 **macOS notarization** (`submit_for_notarization` needs `ASC_ALLOW_WRITES` and `ASC_UPLOAD_DIR`)
 
@@ -380,7 +419,7 @@ Apple's [Notary API](https://developer.apple.com/documentation/notaryapi) with t
 ## Notes & caveats
 
 - **Read-only unless `ASC_ALLOW_WRITES` is set.** With it, the tools marked **Writes** change your
-  account: listing tools (`update_*`, `upload_app_screenshots`), signing and provisioning, TestFlight
+  account: listing tools (`update_*`, screenshot and preview uploads), pricing and availability, signing and provisioning, TestFlight
   groups/testers/builds, build uploads, the App Store release flow, review replies and notarization. Every write tool carries MCP annotations
   (`CREATE`, `OVERWRITE` or `DESTRUCTIVE`) so clients can ask before running it.
   `create_analytics_report_request` is always available: it only requests an analytics snapshot so the

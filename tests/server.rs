@@ -8,13 +8,15 @@ use testflight_mcp::asc::jwt::TokenProvider;
 use testflight_mcp::registry::Ctx;
 use testflight_mcp::server::create_server;
 
-const UNTRUSTED_TOOLS: [&str; 6] = [
+const UNTRUSTED_TOOLS: [&str; 8] = [
     "list_screenshot_feedback",
     "list_crash_feedback",
     "get_screenshot_feedback",
     "get_crash_feedback",
     "get_crash_log",
+    "get_beta_crash_log",
     "list_customer_reviews",
+    "get_customer_review",
 ];
 
 fn tools(allow_writes: bool) -> Vec<rmcp::model::Tool> {

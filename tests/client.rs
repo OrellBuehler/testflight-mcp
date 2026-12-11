@@ -565,3 +565,21 @@ async fn upload_part_sends_the_given_headers_and_reports_failures() {
         Some("Error: 500 Internal Server Error: failed to upload part")
     );
 }
+
+#[tokio::test]
+async fn paths_with_a_newer_version_replace_the_v1_prefix() {
+    let (server, client) = fixture().await;
+    Mock::given(method("GET"))
+        .and(path("/v2/appAvailabilities/A1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": {} })))
+        .mount(&server)
+        .await;
+    client
+        .get("/v2/appAvailabilities/A1", &Params::new())
+        .await
+        .unwrap_or_default();
+    assert_eq!(
+        first_request(&server).await.url.path(),
+        "/v2/appAvailabilities/A1"
+    );
+}

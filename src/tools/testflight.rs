@@ -275,6 +275,43 @@ pub fn register(r: &mut Registry, ctx: &Ctx) {
     );
 
     r.tool(
+        "update_build_beta_details",
+        "Writes. Turn auto-notify on or off for a build: with it on, Apple notifies the testers by email and push as soon as the build becomes available to them. Read the current value with get_build_status. Build ids come from list_builds.",
+        shape(vec![
+            ("build_id", string().describe("Build ID (from list_builds)")),
+            (
+                "auto_notify_enabled",
+                boolean().describe("Notify testers automatically when the build is available"),
+            ),
+        ]),
+        OVERWRITE,
+        |ctx, a| async move {
+            let params = Params::new()
+                .set("filter[build]", a.req("build_id"))
+                .set("fields[buildBetaDetails]", BUILD_BETA_DETAIL_FIELDS);
+            let all = ctx.client.get_all_default("/buildBetaDetails", &params).await?;
+            let Some(id) = all.data.first().and_then(|d| d.get("id")).and_then(Value::as_str)
+            else {
+                return Err(Error::new("The build has no beta details"));
+            };
+            let res = ctx
+                .client
+                .patch(
+                    &format!("/buildBetaDetails/{}", encode_uri_component(id)),
+                    &json!({
+                        "data": {
+                            "type": "buildBetaDetails",
+                            "id": id,
+                            "attributes": { "autoNotifyEnabled": a.bool("auto_notify_enabled") },
+                        },
+                    }),
+                )
+                .await?;
+            Ok(ok(flatten_resource(res.get("data"))))
+        },
+    );
+
+    r.tool(
         "set_build_whats_new",
         "Writes. Set the TestFlight 'What to Test' text of a build for one locale (creates the locale if it does not exist yet, otherwise replaces its text). Existing texts are listed by get_build_status. Build ids come from list_builds.",
         shape(vec![

@@ -8,7 +8,7 @@ use crate::asc::params::Params;
 use crate::error::Error;
 use crate::registry::{Args, Ctx, Registry};
 use crate::schema::{enumeration, record, shape, string};
-use crate::tools::shared::{OVERWRITE, READ_ONLY};
+use crate::tools::shared::{DESTRUCTIVE, OVERWRITE, READ_ONLY};
 
 const APP_FIELDS: &str = "name,bundleId,sku,primaryLocale,contentRightsDeclaration";
 const APP_INFO_RELATIONSHIPS: &str = "appInfoLocalizations,primaryCategory,primarySubcategoryOne,primarySubcategoryTwo,secondaryCategory,secondarySubcategoryOne,secondarySubcategoryTwo,ageRatingDeclaration";
@@ -358,6 +358,26 @@ pub fn register(r: &mut Registry, ctx: &Ctx) {
                 existing.is_none(),
                 flatten_resource(res.get("data")),
             ))))
+        },
+    );
+
+    r.tool(
+        "delete_app_info_localization",
+        "Writes, destructive. Delete one locale of the App Information (name, subtitle, privacy policy URL). The primary locale cannot be deleted. Localization ids come from get_app_info.",
+        shape(vec![(
+            "localization_id",
+            string().describe("appInfoLocalization ID (localizations[].id in get_app_info)"),
+        )]),
+        DESTRUCTIVE,
+        |ctx, a| async move {
+            let id = a.req("localization_id");
+            ctx.client
+                .delete(
+                    &format!("/appInfoLocalizations/{}", encode_uri_component(id)),
+                    None,
+                )
+                .await?;
+            Ok(ok(json!({ "deleted": id })))
         },
     );
 

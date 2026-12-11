@@ -56,9 +56,10 @@ builds the server with `server.rs:create_server` and serves it over stdio with `
   `.p8` key is loaded lazily on first use (inline or from a file path). `TokenProvider::fixed` is the
   test double.
 - **`src/asc/client.rs`** — `AppStoreConnectClient`, a thin `reqwest` wrapper (rustls with the
-  `ring` provider) over `https://api.appstoreconnect.apple.com/v1`; `with_base_url` points it at a
+  `ring` provider) over `https://api.appstoreconnect.apple.com/v1` (paths starting with `/v2/` or `/v3/` swap the version
+  segment); `with_base_url` points it at a
   test server. `get`/`get_all` (cursor pagination via `links.next`), `get_json` (raw body + optional
-  extra headers, for the non-JSON:API metrics/diagnostics endpoints), `post`, `patch`, `delete`
+  extra headers, for the non-JSON:API metrics/diagnostics endpoints), `post`, `patch`, `patch_no_content` (relationship replaces, 204), `delete`
   (optional JSON body, for relationship removals), `post_no_content` (relationship adds, which answer
   204), `download_text`/`download_binary` (presigned asset URLs — **no** auth header),
   `upload_part` (presigned or signed upload URLs, optional longer timeout, body is anything that
@@ -97,16 +98,18 @@ builds the server with `server.rs:create_server` and serves it over stdio with `
   `feedback`, `apps`, `testflight` (build beta state, "What to Test", TestFlight usage metrics),
   `testers`, `analytics` (also uses the default vendor number), `provisioning` (bundle IDs,
   capabilities, certificates, profiles and devices, reads and writes), `metadata` (App Store versions
-  + review pipeline), `diagnostics` (perf/power metrics, diagnostic signatures and logs), `ci`
+  + review pipeline, review attachments, encryption declarations), `diagnostics` (perf/power metrics, diagnostic signatures and logs), `ci`
   (Xcode Cloud), `screenshots` (App Store screenshot sets + upload), `assets` (asset library
   placements: product page header and search results asset, list + upload), `listing` (App
-  Information, age rating, version text — writes), `release` (App Store version create/build attach,
-  review submissions, phased release, release request — writes only), `reviews` (customer review
+  Information, age rating, version text — writes), `release` (App Store version create/build attach/delete,
+  review submissions and their items, review attachments, export compliance declarations, phased release,
+  release request — writes only), `pricing` (app price points, price schedule and v2 availability: reads,
+  plus `set_app_price_schedule`/`set_app_availability` writes), `reviews` (customer review
   responses — writes only), `uploads` (build uploads: list/get and `upload_build`), `notary` (macOS
   notarization through the Notary API on `appstoreconnect.apple.com/notary/v2`, same JWT;
   `register_with(.., Endpoints)` lets tests point the notary and S3 hosts at a mock). `listing`,
-  `screenshots`, `assets`, `release`, `reviews`, `uploads`, `notary`, `testers`, `testflight` and
-  `provisioning` hold write tools.
+  `screenshots`, `assets`, `release`, `reviews`, `uploads`, `notary`, `testers`, `testflight`,
+  `pricing` and `provisioning` hold write tools.
 - **`src/tools/shared.rs`** — the annotation presets (`READ_ONLY`, `CREATE`, `OVERWRITE`,
   `DESTRUCTIVE`) and `UNTRUSTED_NOTE`. Reuse these instead of redeclaring them.
 
@@ -209,17 +212,17 @@ work in a real temp directory (including real symlinks) to cover traversal and s
   when the file does not match the recorded checksum, or when Apple still serves that version with
   different content; a newer upstream version only prints a warning.
 - With `TESTFLIGHT_ENDPOINT_LOG` set, the test harness (`Harness::call`) logs every request a tool
-  makes. `scripts/api-contract.py` matches that log against the spec and fails for a `/v1` request
+  makes. `scripts/api-contract.py` matches that log against the spec and fails for a `/v1`, `/v2` or `/v3` request
   that is not in the spec, a deprecated operation, a query parameter the spec does not list (`cursor`
   is always allowed), a `fields[...]`/`include`/`filter[...]`/`sort` value outside the spec's enum, a
   tool no test calls, and a spec operation that has neither a tool nor a line in `api-scope.txt`.
   Requests to other hosts (notary, presigned upload and download URLs) are not checked. CI runs it
   after the tests; locally run `scripts/check-api.sh`.
 - `api-scope.txt` accounts for every operation without a tool: `[out of scope]` (monetization, Game
-  Center, App Clips, team admin, ...) and `[not covered yet]` (the backlog; remove a line when a tool
-  covers it). A line is `[METHOD ]path`, `*` matches anything. `[spec gaps]` holds the exact problem
-  lines that are known and unfixed (currently `list_analytics_report_segments` calls an endpoint the
-  spec does not have, `get_app_store_version_status` a deprecated one). Stale lines fail.
+  Center, App Clips, team admin, the rest of pricing, ...), `[reachable through other tools]` (the same
+  call or data is already provided by a tool) and `[not covered yet]` (the backlog; remove a line when a
+  tool covers it). A line is `[METHOD ]path`, `*` matches anything. `[spec gaps]` holds the exact problem
+  lines that are known and unfixed (currently none). Stale lines fail.
 - `api-drift.yml` runs weekly and on demand: it compares the pinned spec with the spec Apple
   publishes now (`scripts/api-drift.py`) and opens or updates the `api-drift` issue when a newer
   version exists or the spec changed.

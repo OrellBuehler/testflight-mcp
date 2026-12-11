@@ -43,6 +43,281 @@ impl Fixture {
     }
 }
 
+impl Fixture {
+    fn video(&self, name: &str, body: &str) -> String {
+        let file = Path::new(&self.dir).join(name);
+        let mut bytes = vec![0, 0, 0, 24];
+        bytes.extend_from_slice(b"ftypmp42");
+        bytes.extend_from_slice(body.as_bytes());
+        std::fs::write(&file, bytes).unwrap();
+        file.to_string_lossy().into_owned()
+    }
+}
+
+const PREVIEW_SETS: &str = "/v1/appStoreVersionLocalizations/LOC1/appPreviewSets";
+
+fn preview_args(files: Vec<String>) -> Value {
+    json!({ "localization_id": "LOC1", "preview_type": "IPHONE_67", "file_paths": files })
+}
+
+fn preview_set(count: usize) -> Value {
+    let ids: Vec<String> = (1..=count).map(|i| format!("P{i}")).collect();
+    json!({
+        "data": [{
+            "type": "appPreviewSets",
+            "id": "PSET1",
+            "attributes": { "previewType": "IPHONE_67" },
+            "relationships": {
+                "appPreviews": {
+                    "data": ids.iter().map(|id| json!({ "type": "appPreviews", "id": id })).collect::<Vec<_>>()
+                }
+            }
+        }],
+        "included": ids.iter().map(|id| json!({ "type": "appPreviews", "id": id, "attributes": { "fileName": "old.mp4" } })).collect::<Vec<_>>()
+    })
+}
+
+#[tokio::test]
+async fn list_app_preview_sets_resolves_previews_per_set() {
+    let h = setup(screenshots::register).await;
+    h.mock_get(PREVIEW_SETS, preview_set(2)).await;
+    let res = h
+        .call(
+            "list_app_preview_sets",
+            json!({ "localization_id": "LOC1" }),
+        )
+        .await;
+    let requests = h.requests().await;
+    assert_eq!(requests[0].param("include"), Some("appPreviews"));
+    assert_eq!(requests[0].param("limit"), Some("50"));
+    let out = payload(&res);
+    assert_eq!(out["sets"][0]["previewType"], "IPHONE_67");
+    assert_eq!(out["sets"][0]["previews"][1]["id"], "P2");
+}
+
+#[tokio::test]
+async fn upload_app_previews_creates_the_set_uploads_the_parts_and_commits() {
+    let f = fixture().await;
+    let file = f.video("a.mp4", "0123456789");
+    let mut bytes = vec![0, 0, 0, 24];
+    bytes.extend_from_slice(b"ftypmp42");
+    bytes.extend_from_slice(b"0123456789");
+    let h = &f.h;
+    let origin = h.server.uri();
+    mock_once(h, "GET", PREVIEW_SETS, 200, json!({ "data": [] })).await;
+    mock(
+        h,
+        "POST",
+        "/v1/appPreviewSets",
+        201,
+        json!({ "data": { "type": "appPreviewSets", "id": "PSET1", "attributes": { "previewType": "IPHONE_67" } } }),
+    )
+    .await;
+    mock(
+        h,
+        "POST",
+        "/v1/appPreviews",
+        201,
+        json!({ "data": {
+            "type": "appPreviews",
+            "id": "PV1",
+            "attributes": { "uploadOperations": [
+                { "method": "PUT", "url": format!("{origin}/upload/a"), "offset": 0, "length": 12 },
+                { "method": "PUT", "url": format!("{origin}/upload/b"), "offset": 12, "length": 10 }
+            ] }
+        } }),
+    )
+    .await;
+    mock_empty(h, "PUT", "/upload/a", 200).await;
+    mock_empty(h, "PUT", "/upload/b", 200).await;
+    mock(
+        h,
+        "PATCH",
+        "/v1/appPreviews/PV1",
+        200,
+        json!({ "data": { "type": "appPreviews", "id": "PV1", "attributes": {
+            "fileName": "a.mp4",
+            "assetDeliveryState": { "state": "UPLOAD_COMPLETE" },
+            "videoDeliveryState": { "state": "PROCESSING" }
+        } } }),
+    )
+    .await;
+    let mut args = preview_args(vec![file]);
+    args["preview_frame_time_code"] = json!("00:00:05:00");
+    let res = h.call("upload_app_previews", args).await;
+    assert!(!is_error(&res), "{}", text(&res));
+    assert_eq!(
+        calls(h).await,
+        [
+            format!("GET {PREVIEW_SETS}"),
+            "POST /v1/appPreviewSets".to_string(),
+            "POST /v1/appPreviews".to_string(),
+            "PUT /upload/a".to_string(),
+            "PUT /upload/b".to_string(),
+            "PATCH /v1/appPreviews/PV1".to_string(),
+        ]
+    );
+    let requests = h.requests().await;
+    let reserved: Value = serde_json::from_str(&requests[2].body).unwrap_or_default();
+    assert_eq!(reserved["data"]["attributes"]["mimeType"], "video/mp4");
+    assert_eq!(reserved["data"]["attributes"]["fileName"], "a.mp4");
+    assert_eq!(reserved["data"]["attributes"]["fileSize"], 22);
+    assert_eq!(
+        reserved["data"]["attributes"]["previewFrameTimeCode"],
+        "00:00:05:00"
+    );
+    assert_eq!(
+        reserved["data"]["relationships"]["appPreviewSet"]["data"]["id"],
+        "PSET1"
+    );
+    let committed: Value = serde_json::from_str(&requests[5].body).unwrap_or_default();
+    assert_eq!(committed["data"]["attributes"]["uploaded"], true);
+    assert_eq!(
+        committed["data"]["attributes"]["sourceFileChecksum"],
+        md5_hex(&bytes)
+    );
+    assert_eq!(requests[3].body.len(), 12);
+    let out = payload(&res);
+    assert_eq!(out["previewSetId"], "PSET1");
+    assert_eq!(
+        out["uploaded"][0]["videoDeliveryState"]["state"],
+        "PROCESSING"
+    );
+}
+
+#[tokio::test]
+async fn upload_app_previews_refuses_to_exceed_three_previews_in_a_set() {
+    let f = fixture().await;
+    let file = f.video("a.mp4", "x");
+    f.h.mock_get(PREVIEW_SETS, preview_set(3)).await;
+    let res =
+        f.h.call("upload_app_previews", preview_args(vec![file]))
+            .await;
+    assert!(is_error(&res));
+    assert!(text(&res).contains("would exceed 3"));
+    assert_eq!(calls(&f.h).await, [format!("GET {PREVIEW_SETS}")]);
+}
+
+#[tokio::test]
+async fn upload_app_previews_rejects_files_that_are_not_videos_before_any_request() {
+    let f = fixture().await;
+    let file = Path::new(&f.dir).join("fake.mp4");
+    std::fs::write(&file, b"plain text, not a video").unwrap();
+    let res =
+        f.h.call(
+            "upload_app_previews",
+            preview_args(vec![file.to_string_lossy().into_owned()]),
+        )
+        .await;
+    assert!(is_error(&res));
+    assert!(text(&res).contains("is not a MOV/MP4/M4V video"));
+    assert!(f.h.requests().await.is_empty());
+}
+
+#[tokio::test]
+async fn upload_app_previews_removes_the_reserved_preview_when_a_part_fails() {
+    let f = fixture().await;
+    let file = f.video("a.mp4", "0123456789");
+    let h = &f.h;
+    let origin = h.server.uri();
+    mock_once(h, "GET", PREVIEW_SETS, 200, preview_set(0)).await;
+    mock(
+        h,
+        "POST",
+        "/v1/appPreviews",
+        201,
+        json!({ "data": { "type": "appPreviews", "id": "PV1", "attributes": { "uploadOperations": [
+            { "method": "PUT", "url": format!("{origin}/upload/a"), "offset": 0, "length": 10 }
+        ] } } }),
+    )
+    .await;
+    mock_empty(h, "PUT", "/upload/a", 500).await;
+    mock_empty(h, "DELETE", "/v1/appPreviews/PV1", 204).await;
+    let res = h
+        .call("upload_app_previews", preview_args(vec![file]))
+        .await;
+    assert!(is_error(&res));
+    assert!(text(&res).contains("Upload failed"));
+    assert!(text(&res).contains("removed again"));
+    assert!(
+        calls(h)
+            .await
+            .contains(&"DELETE /v1/appPreviews/PV1".to_string())
+    );
+}
+
+#[tokio::test]
+async fn delete_app_store_media_deletes_each_kind_from_its_collection() {
+    let h = setup_with(screenshots::register, |ctx| ctx.allow_writes = true).await;
+    for (kind, route) in [
+        ("screenshot", "/v1/appScreenshots/X1"),
+        ("screenshot_set", "/v1/appScreenshotSets/X1"),
+        ("preview", "/v1/appPreviews/X1"),
+        ("preview_set", "/v1/appPreviewSets/X1"),
+    ] {
+        mock_empty(&h, "DELETE", route, 204).await;
+        let res = h
+            .call(
+                "delete_app_store_media",
+                json!({ "kind": kind, "id": "X1" }),
+            )
+            .await;
+        assert!(!is_error(&res), "{kind}");
+        assert_eq!(payload(&res)["deleted"], "X1");
+    }
+    assert_eq!(
+        calls(&h).await,
+        [
+            "DELETE /v1/appScreenshots/X1",
+            "DELETE /v1/appScreenshotSets/X1",
+            "DELETE /v1/appPreviews/X1",
+            "DELETE /v1/appPreviewSets/X1",
+        ]
+    );
+}
+
+#[tokio::test]
+async fn reorder_app_store_media_replaces_the_relationship_in_the_given_order() {
+    let h = setup_with(screenshots::register, |ctx| ctx.allow_writes = true).await;
+    mock_empty(
+        &h,
+        "PATCH",
+        "/v1/appScreenshotSets/S1/relationships/appScreenshots",
+        204,
+    )
+    .await;
+    mock_empty(
+        &h,
+        "PATCH",
+        "/v1/appPreviewSets/P1/relationships/appPreviews",
+        204,
+    )
+    .await;
+    let res = h
+        .call(
+            "reorder_app_store_media",
+            json!({ "kind": "screenshots", "set_id": "S1", "ids": ["b", "a"] }),
+        )
+        .await;
+    assert_eq!(payload(&res)["order"], json!(["b", "a"]));
+    h.call(
+        "reorder_app_store_media",
+        json!({ "kind": "previews", "set_id": "P1", "ids": ["x"] }),
+    )
+    .await;
+    let requests = h.requests().await;
+    assert_eq!(requests[0].method, "PATCH");
+    let body: Value = serde_json::from_str(&requests[0].body).unwrap_or_default();
+    assert_eq!(
+        body,
+        json!({ "data": [{ "type": "appScreenshots", "id": "b" }, { "type": "appScreenshots", "id": "a" }] })
+    );
+    assert_eq!(
+        requests[1].path,
+        "/v1/appPreviewSets/P1/relationships/appPreviews"
+    );
+}
+
 async fn mock(h: &Harness, verb: &str, route: &str, status: u16, body: Value) {
     Mock::given(method(verb))
         .and(path(route))
@@ -155,11 +430,21 @@ async fn list_app_screenshot_sets_resolves_screenshots_per_set() {
 #[tokio::test]
 async fn registers_only_the_read_tool_unless_writes_are_allowed() {
     let h = setup(screenshots::register).await;
-    assert_eq!(h.registry.names(), ["list_app_screenshot_sets"]);
+    assert_eq!(
+        h.registry.names(),
+        ["list_app_screenshot_sets", "list_app_preview_sets"]
+    );
     let h = setup_with(screenshots::register, |ctx| ctx.allow_writes = true).await;
     assert_eq!(
         h.registry.names(),
-        ["list_app_screenshot_sets", "upload_app_screenshots"]
+        [
+            "list_app_screenshot_sets",
+            "list_app_preview_sets",
+            "upload_app_screenshots",
+            "upload_app_previews",
+            "delete_app_store_media",
+            "reorder_app_store_media"
+        ]
     );
 }
 
