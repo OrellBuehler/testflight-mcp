@@ -1,0 +1,270 @@
+# Every operation of the pinned App Store Connect spec that has no tool. A line is [METHOD ]path, * matches anything.
+[out of scope]
+/v1/gameCenter*
+/v2/gameCenter*
+/v1/inAppPurchase*
+/v2/inAppPurchase*
+/v1/subscription*
+/v2/subscription*
+/v1/promotedPurchases*
+/v1/winBackOffers*
+/v1/retention*
+/v1/alternativeDistribution*
+/v1/marketplace*
+/v1/backgroundAsset*
+/v1/appClip*
+/v1/betaAppClip*
+/v1/appPriceSchedules*
+/v3/appPricePoints*
+/v2/appAvailabilities*
+/v1/endAppAvailabilityPreOrders*
+/v1/territoryAvailabilities*
+/v1/users*
+/v1/userInvitations*
+/v1/actors*
+/v1/webhook*
+/v2/sandboxTesters*
+/v1/nominations*
+/v1/scm*
+/v1/androidToIosAppMappingDetails*
+/v1/routingAppCoverages*
+/v1/merchantIds*
+/v1/passTypeIds*
+/v1/appCustomProductPage*
+/v1/appEvent*
+/v1/appStoreVersionExperiment*
+/v2/appStoreVersionExperiments*
+/v1/appStoreVersionPromotions*
+/v1/apps/{id}/*gameCenter*
+/v1/apps/{id}/*inAppPurchases*
+/v1/apps/{id}/*subscription*
+/v1/apps/{id}/*appClips*
+/v1/apps/{id}/*appEvents*
+/v1/apps/{id}/*appCustomProductPages*
+/v1/apps/{id}/*promotedPurchases*
+/v1/apps/{id}/*alternativeDistribution*
+/v1/apps/{id}/*marketplace*
+/v1/apps/{id}/*backgroundAssets*
+/v1/apps/{id}/*appPricePoints*
+/v1/apps/{id}/*appPriceSchedule*
+/v1/apps/{id}/*appAvailability*
+/v1/apps/{id}/*webhooks*
+/v1/apps/{id}/*retentionMessages*
+/v1/apps/{id}/*androidToIos*
+GET /v1/*/relationships/*
+/v1/buildBundles*
+/v1/appStoreVersions/{id}/alternativeDistributionPackage
+/v1/appStoreVersions/{id}/appClip*
+/v1/appStoreVersions/{id}/relationships/appClip*
+/v1/appStoreVersions/{id}/appStoreVersionExperiments*
+/v1/appStoreVersions/{id}/gameCenterAppVersion
+/v1/appStoreVersions/{id}/routingAppCoverage
+/v1/apps/{id}/appStoreVersionExperimentsV2
+/v1/certificates/{id}/passTypeId
+
+[not covered yet]
+DELETE /v1/accessibilityDeclarations/{id}
+DELETE /v1/analyticsReportRequests/{id}
+DELETE /v1/appAssetLibraryVideos/{id}
+DELETE /v1/appInfoLocalizations/{id}
+DELETE /v1/appPreviewSets/{id}
+DELETE /v1/appPreviews/{id}
+DELETE /v1/appScreenshotSets/{id}
+DELETE /v1/appStoreReviewAttachments/{id}
+DELETE /v1/appStoreVersionLocalizations/{id}
+DELETE /v1/appStoreVersionLocalizations/{id}/relationships/searchKeywords
+DELETE /v1/appStoreVersionSubmissions/{id}
+DELETE /v1/appStoreVersions/{id}
+DELETE /v1/betaBuildLocalizations/{id}
+DELETE /v1/betaFeedbackCrashSubmissions/{id}
+DELETE /v1/betaFeedbackScreenshotSubmissions/{id}
+DELETE /v1/betaRecruitmentCriteria/{id}
+DELETE /v1/betaTesters/{id}/relationships/apps
+DELETE /v1/betaTesters/{id}/relationships/betaGroups
+DELETE /v1/betaTesters/{id}/relationships/builds
+DELETE /v1/builds/{id}/relationships/betaGroups
+DELETE /v1/builds/{id}/relationships/individualTesters
+DELETE /v1/certificates/{id}
+DELETE /v1/ciProducts/{id}
+DELETE /v1/ciWorkflows/{id}
+DELETE /v1/endUserLicenseAgreements/{id}
+DELETE /v1/reviewSubmissionItems/{id}
+GET /v1/accessibilityDeclarations/{id}
+GET /v1/analyticsReportInstances/{id}
+GET /v1/analyticsReportInstances/{id}/segments
+GET /v1/analyticsReportRequests/{id}
+GET /v1/analyticsReportSegments/{id}
+GET /v1/analyticsReports/{id}
+GET /v1/analyticsReports/{id}/instances
+GET /v1/appAssetLibraries/{id}
+GET /v1/appAssetLibraries/{id}/images
+GET /v1/appAssetLibraries/{id}/videos
+GET /v1/appAssetLibraryImages/{id}
+GET /v1/appAssetLibraryImages/{id}/placements
+GET /v1/appAssetLibraryPlacements/{id}
+GET /v1/appAssetLibraryRefData/{id}
+GET /v1/appAssetLibraryVideos/{id}
+GET /v1/appAssetLibraryVideos/{id}/placements
+GET /v1/appCategories/{id}
+GET /v1/appCategories/{id}/parent
+GET /v1/appCategories/{id}/subcategories
+GET /v1/appEncryptionDeclarationDocuments/{id}
+GET /v1/appEncryptionDeclarations
+GET /v1/appEncryptionDeclarations/{id}
+GET /v1/appEncryptionDeclarations/{id}/app
+GET /v1/appEncryptionDeclarations/{id}/appEncryptionDeclarationDocument
+GET /v1/appInfoLocalizations/{id}
+GET /v1/appInfos/{id}
+GET /v1/appInfos/{id}/ageRatingDeclaration
+GET /v1/appInfos/{id}/primaryCategory
+GET /v1/appInfos/{id}/primarySubcategoryOne
+GET /v1/appInfos/{id}/primarySubcategoryTwo
+GET /v1/appInfos/{id}/secondaryCategory
+GET /v1/appInfos/{id}/secondarySubcategoryOne
+GET /v1/appInfos/{id}/secondarySubcategoryTwo
+GET /v1/appInfos/{id}/territoryAgeRatings
+GET /v1/appPreviewSets/{id}
+GET /v1/appPreviewSets/{id}/appPreviews
+GET /v1/appPreviews/{id}
+GET /v1/appScreenshotSets/{id}
+GET /v1/appScreenshotSets/{id}/appScreenshots
+GET /v1/appScreenshots/{id}
+GET /v1/appStoreReviewAttachments/{id}
+GET /v1/appStoreReviewDetails/{id}
+GET /v1/appStoreReviewDetails/{id}/appStoreReviewAttachments
+GET /v1/appStoreVersionLocalizations/{id}/appPreviewSets
+GET /v1/appStoreVersionLocalizations/{id}/searchKeywords
+GET /v1/appStoreVersions/{id}/customerReviews
+GET /v1/appTags/{id}/territories
+GET /v1/apps/{id}/accessibilityDeclarations
+GET /v1/apps/{id}/analyticsReportRequests
+GET /v1/apps/{id}/appEncryptionDeclarations
+GET /v1/apps/{id}/appTags
+GET /v1/apps/{id}/betaAppLocalizations
+GET /v1/apps/{id}/betaAppReviewDetail
+GET /v1/apps/{id}/betaGroups
+GET /v1/apps/{id}/betaLicenseAgreement
+GET /v1/apps/{id}/builds
+GET /v1/apps/{id}/ciProduct
+GET /v1/apps/{id}/customerReviewSummarizations
+GET /v1/apps/{id}/endUserLicenseAgreement
+GET /v1/apps/{id}/performanceOverviews
+GET /v1/apps/{id}/preReleaseVersions
+GET /v1/apps/{id}/reviewSubmissions
+GET /v1/apps/{id}/searchKeywords
+GET /v1/betaAppLocalizations/{id}
+GET /v1/betaAppLocalizations/{id}/app
+GET /v1/betaAppReviewDetails/{id}
+GET /v1/betaAppReviewDetails/{id}/app
+GET /v1/betaAppReviewSubmissions/{id}
+GET /v1/betaAppReviewSubmissions/{id}/build
+GET /v1/betaBuildLocalizations/{id}
+GET /v1/betaBuildLocalizations/{id}/build
+GET /v1/betaCrashLogs/{id}
+GET /v1/betaGroups/{id}
+GET /v1/betaGroups/{id}/app
+GET /v1/betaGroups/{id}/betaRecruitmentCriteria
+GET /v1/betaGroups/{id}/betaRecruitmentCriterionCompatibleBuildCheck
+GET /v1/betaGroups/{id}/builds
+GET /v1/betaGroups/{id}/metrics/publicLinkUsages
+GET /v1/betaLicenseAgreements
+GET /v1/betaLicenseAgreements/{id}
+GET /v1/betaLicenseAgreements/{id}/app
+GET /v1/betaRecruitmentCriterionOptions
+GET /v1/betaTesters/{id}
+GET /v1/betaTesters/{id}/apps
+GET /v1/betaTesters/{id}/betaGroups
+GET /v1/betaTesters/{id}/builds
+GET /v1/betaTesters/{id}/metrics/betaTesterUsages
+GET /v1/buildBetaDetails/{id}
+GET /v1/buildBetaDetails/{id}/build
+GET /v1/buildUploadFiles/{id}
+GET /v1/builds/{id}/app
+GET /v1/builds/{id}/appEncryptionDeclaration
+GET /v1/builds/{id}/appStoreVersion
+GET /v1/builds/{id}/betaAppReviewSubmission
+GET /v1/builds/{id}/betaBuildLocalizations
+GET /v1/builds/{id}/buildBetaDetail
+GET /v1/builds/{id}/icons
+GET /v1/builds/{id}/individualTesters
+GET /v1/builds/{id}/preReleaseVersion
+GET /v1/bundleIds/{id}/app
+GET /v1/ciArtifacts/{id}
+GET /v1/ciBuildActions/{id}
+GET /v1/ciBuildActions/{id}/buildRun
+GET /v1/ciBuildActions/{id}/testResults
+GET /v1/ciBuildRuns/{id}
+GET /v1/ciBuildRuns/{id}/builds
+GET /v1/ciIssues/{id}
+GET /v1/ciMacOsVersions
+GET /v1/ciMacOsVersions/{id}
+GET /v1/ciMacOsVersions/{id}/xcodeVersions
+GET /v1/ciProducts/{id}
+GET /v1/ciProducts/{id}/additionalRepositories
+GET /v1/ciProducts/{id}/app
+GET /v1/ciProducts/{id}/primaryRepositories
+GET /v1/ciProducts/{id}/workflows
+GET /v1/ciTestResults/{id}
+GET /v1/ciWorkflows/{id}
+GET /v1/ciWorkflows/{id}/repository
+GET /v1/ciXcodeVersions
+GET /v1/ciXcodeVersions/{id}
+GET /v1/ciXcodeVersions/{id}/macOsVersions
+GET /v1/customerReviewResponses/{id}
+GET /v1/customerReviews/{id}
+GET /v1/customerReviews/{id}/response
+GET /v1/devices/{id}
+GET /v1/endUserLicenseAgreements/{id}
+GET /v1/endUserLicenseAgreements/{id}/territories
+GET /v1/preReleaseVersions
+GET /v1/preReleaseVersions/{id}
+GET /v1/preReleaseVersions/{id}/app
+GET /v1/preReleaseVersions/{id}/builds
+GET /v1/profiles/{id}/bundleId
+GET /v1/reviewSubmissions/{id}
+GET /v1/reviewSubmissions/{id}/items
+GET /v1/territories
+PATCH /v1/accessibilityDeclarations/{id}
+PATCH /v1/appAssetLibraryVideos/{id}
+PATCH /v1/appEncryptionDeclarationDocuments/{id}
+PATCH /v1/appPreviewSets/{id}/relationships/appPreviews
+PATCH /v1/appPreviews/{id}
+PATCH /v1/appScreenshotSets/{id}/relationships/appScreenshots
+PATCH /v1/appStoreReviewAttachments/{id}
+PATCH /v1/appStoreVersions/{id}/relationships/build
+PATCH /v1/appTags/{id}
+PATCH /v1/betaLicenseAgreements/{id}
+PATCH /v1/betaRecruitmentCriteria/{id}
+PATCH /v1/buildBetaDetails/{id}
+PATCH /v1/builds/{id}/relationships/appEncryptionDeclaration
+PATCH /v1/certificates/{id}
+PATCH /v1/ciWorkflows/{id}
+PATCH /v1/endUserLicenseAgreements/{id}
+PATCH /v1/reviewSubmissionItems/{id}
+POST /v1/accessibilityDeclarations
+POST /v1/appAssetLibraryPlacementOrderingRequests
+POST /v1/appAssetLibraryVideos
+POST /v1/appEncryptionDeclarationDocuments
+POST /v1/appEncryptionDeclarations
+POST /v1/appEncryptionDeclarations/{id}/relationships/builds
+POST /v1/appPreviewSets
+POST /v1/appPreviews
+POST /v1/appStoreReviewAttachments
+POST /v1/appStoreVersionLocalizations/{id}/relationships/searchKeywords
+POST /v1/betaRecruitmentCriteria
+POST /v1/betaTesterInvitations
+POST /v1/betaTesters/{id}/relationships/betaGroups
+POST /v1/betaTesters/{id}/relationships/builds
+POST /v1/buildBetaNotifications
+POST /v1/builds/{id}/relationships/betaGroups
+POST /v1/builds/{id}/relationships/individualTesters
+POST /v1/ciBuildRuns
+POST /v1/ciWorkflows
+POST /v1/endUserLicenseAgreements
+
+[spec gaps]
+# real contract violations of existing tools, kept here until they are fixed
+# the report is fetched through analyticsReports/{id}/instances, then analyticsReportInstances/{id}/segments
+list_analytics_report_segments: GET /v1/analyticsReports/rep1/segments is not in the spec
+# deprecated by Apple in favour of reviewSubmissions
+get_app_store_version_status: GET /v1/appStoreVersions/{id}/appStoreVersionSubmission is deprecated

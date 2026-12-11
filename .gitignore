@@ -6,3 +6,4 @@ binaries/
 .env.*
 !.env.example
 *.p8
+__pycache__/

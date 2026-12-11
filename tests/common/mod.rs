@@ -47,7 +47,17 @@ impl Harness {
             Value::Object(map) => map,
             _ => Map::new(),
         };
-        self.registry.call(self.ctx.clone(), name, args).await
+        let Some(log) = std::env::var_os("TESTFLIGHT_ENDPOINT_LOG") else {
+            return self.registry.call(self.ctx.clone(), name, args).await;
+        };
+        let before = self.requests().await.len();
+        let result = self.registry.call(self.ctx.clone(), name, args).await;
+        let mut lines = String::new();
+        for r in &self.requests().await[before..] {
+            lines += &format!("{name}\t{}\t{}\t{}\n", r.method, r.path, r.raw_query);
+        }
+        append(&log, &lines);
+        result
     }
 
     pub async fn mock_get(&self, route: &str, body: Value) {
@@ -138,4 +148,25 @@ pub fn is_error(result: &CallToolResult) -> bool {
 
 pub fn app_resource(id: &str, name: &str) -> Value {
     json!({ "type": "apps", "id": id, "attributes": { "name": name } })
+}
+
+fn append(log: &std::ffi::OsStr, lines: &str) {
+    use std::io::Write;
+    if let Some(dir) = std::path::Path::new(log).parent() {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(log)
+        .unwrap()
+        .write_all(lines.as_bytes())
+        .unwrap();
+}
+
+pub fn log_tools(names: &[String]) {
+    if let Some(log) = std::env::var_os("TESTFLIGHT_ENDPOINT_LOG") {
+        let lines: String = names.iter().map(|n| format!("{n}\t\t\t\n")).collect();
+        append(&log, &lines);
+    }
 }
