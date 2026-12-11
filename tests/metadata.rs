@@ -238,7 +238,7 @@ async fn list_review_submissions_resolves_the_version_under_review_and_its_items
     );
     assert_eq!(
         requests[0].param("fields[reviewSubmissionItems]"),
-        Some("state")
+        Some("state,appStoreVersion")
     );
     assert!(!requests[0].has("filter[platform]"));
     let payload = payload(&res);
@@ -313,12 +313,24 @@ async fn list_review_submissions_rejects_an_unknown_state() {
     assert!(h.requests().await.is_empty());
 }
 
+fn version_with_app(state: &str) -> serde_json::Value {
+    json!({
+        "data": {
+            "type": "appStoreVersions",
+            "id": "V1",
+            "attributes": { "versionString": "1.4.0", "appVersionState": state },
+            "relationships": { "app": { "data": { "type": "apps", "id": "APP1" } } }
+        },
+        "included": [{ "type": "apps", "id": "APP1", "attributes": { "name": "Demo" } }]
+    })
+}
+
 #[tokio::test]
 async fn get_app_store_version_status_returns_null_for_sub_resources_that_do_not_exist() {
     let h = setup(metadata::register).await;
     h.mock_get(
         "/v1/appStoreVersions/V1",
-        json!({ "data": { "type": "appStoreVersions", "id": "V1", "attributes": { "versionString": "1.4.0", "appVersionState": "WAITING_FOR_REVIEW" } } }),
+        version_with_app("WAITING_FOR_REVIEW"),
     )
     .await;
     h.mock_get(
@@ -326,8 +338,9 @@ async fn get_app_store_version_status_returns_null_for_sub_resources_that_do_not
         json!({ "data": { "type": "builds", "id": "B1", "attributes": { "version": "42" } } }),
     )
     .await;
+    h.mock_get("/v1/reviewSubmissions", json!({ "data": [] }))
+        .await;
     for route in [
-        "/v1/appStoreVersions/V1/appStoreVersionSubmission",
         "/v1/appStoreVersions/V1/appStoreVersionPhasedRelease",
         "/v1/appStoreVersions/V1/appStoreReviewDetail",
     ] {
@@ -345,6 +358,7 @@ async fn get_app_store_version_status_returns_null_for_sub_resources_that_do_not
         .await;
     let payload = payload(&res);
     assert_eq!(payload["version"]["appVersionState"], "WAITING_FOR_REVIEW");
+    assert!(payload["version"].get("app").is_none());
     assert_eq!(payload["build"]["version"], "42");
     assert!(payload["submission"].is_null());
     assert!(payload["phasedRelease"].is_null());
@@ -364,6 +378,10 @@ async fn get_app_store_version_status_returns_null_for_sub_resources_that_do_not
     );
     let requests = h.requests().await;
     assert_eq!(requests.len(), 5);
+    let version = requests
+        .iter()
+        .find(|r| r.path == "/v1/appStoreVersions/V1");
+    assert_eq!(version.and_then(|r| r.param("include")), Some("app"));
     let build = requests.iter().find(|r| r.path.ends_with("/build"));
     assert_eq!(
         build.and_then(|r| r.param("fields[builds]")),
@@ -384,41 +402,111 @@ async fn get_app_store_version_status_returns_null_for_sub_resources_that_do_not
             .and_then(|r| r.param("fields[appStoreReviewDetails]"))
             .is_some_and(|f| f.contains("notes") && !f.contains("demoAccountPassword"))
     );
-    let submission = requests
-        .iter()
-        .find(|r| r.path.ends_with("/appStoreVersionSubmission"));
-    assert_eq!(submission.map(|r| r.raw_query.as_str()), Some(""));
+    let submissions = requests.iter().find(|r| r.path == "/v1/reviewSubmissions");
+    assert_eq!(
+        submissions.and_then(|r| r.param("filter[app]")),
+        Some("APP1")
+    );
 }
 
 #[tokio::test]
-async fn get_app_store_version_status_returns_every_sub_resource_when_present() {
+async fn get_app_store_version_status_returns_the_latest_submission_containing_the_version() {
     let h = setup(metadata::register).await;
-    for (route, kind) in [
-        ("", "appStoreVersions"),
-        ("/build", "builds"),
-        ("/appStoreVersionSubmission", "appStoreVersionSubmissions"),
-        (
-            "/appStoreVersionPhasedRelease",
-            "appStoreVersionPhasedReleases",
-        ),
-        ("/appStoreReviewDetail", "appStoreReviewDetails"),
+    h.mock_get("/v1/appStoreVersions/V1", version_with_app("IN_REVIEW"))
+        .await;
+    for route in [
+        "/build",
+        "/appStoreVersionPhasedRelease",
+        "/appStoreReviewDetail",
     ] {
         h.mock_get(
-            &format!("/v1/appStoreVersions/V%2F1{route}"),
-            json!({ "data": { "type": kind, "id": "x", "attributes": { "n": 1 } } }),
+            &format!("/v1/appStoreVersions/V1{route}"),
+            json!({ "data": null }),
         )
         .await;
     }
+    h.mock_get(
+        "/v1/reviewSubmissions",
+        json!({
+            "data": [
+                {
+                    "type": "reviewSubmissions", "id": "old",
+                    "attributes": { "state": "COMPLETE", "submittedDate": "2026-01-01T00:00:00Z" },
+                    "relationships": { "items": { "data": [{ "type": "reviewSubmissionItems", "id": "i1" }] } }
+                },
+                {
+                    "type": "reviewSubmissions", "id": "new",
+                    "attributes": { "state": "IN_REVIEW", "submittedDate": "2026-08-10T09:00:00Z" },
+                    "relationships": { "items": { "data": [{ "type": "reviewSubmissionItems", "id": "i2" }] } }
+                },
+                {
+                    "type": "reviewSubmissions", "id": "other",
+                    "attributes": { "state": "IN_REVIEW", "submittedDate": "2026-09-01T00:00:00Z" },
+                    "relationships": { "items": { "data": [{ "type": "reviewSubmissionItems", "id": "i3" }] } }
+                }
+            ],
+            "included": [
+                { "type": "reviewSubmissionItems", "id": "i1", "attributes": { "state": "APPROVED" },
+                  "relationships": { "appStoreVersion": { "data": { "type": "appStoreVersions", "id": "V1" } } } },
+                { "type": "reviewSubmissionItems", "id": "i2", "attributes": { "state": "READY_FOR_REVIEW" },
+                  "relationships": { "appStoreVersion": { "data": { "type": "appStoreVersions", "id": "V1" } } } },
+                { "type": "reviewSubmissionItems", "id": "i3", "attributes": { "state": "READY_FOR_REVIEW" },
+                  "relationships": { "appStoreVersion": { "data": { "type": "appStoreVersions", "id": "V2" } } } }
+            ]
+        }),
+    )
+    .await;
     let res = h
         .call(
             "get_app_store_version_status",
-            json!({ "version_id": "V/1" }),
+            json!({ "version_id": "V1" }),
         )
         .await;
+    let payload = payload(&res);
+    assert_eq!(payload["submission"]["id"], "new");
+    assert_eq!(payload["submission"]["state"], "IN_REVIEW");
     assert_eq!(
-        text(&res),
-        r#"{"version":{"id":"x","type":"appStoreVersions","n":1},"build":{"id":"x","type":"builds","n":1},"submission":{"id":"x","type":"appStoreVersionSubmissions","n":1},"phasedRelease":{"id":"x","type":"appStoreVersionPhasedReleases","n":1},"reviewDetail":{"id":"x","type":"appStoreReviewDetails","n":1}}"#
+        payload["submission"]["items"][0]["state"],
+        "READY_FOR_REVIEW"
     );
+    assert!(payload["build"].is_null());
+}
+
+#[tokio::test]
+async fn get_app_store_version_status_matches_the_version_for_review_without_items() {
+    let h = setup(metadata::register).await;
+    h.mock_get("/v1/appStoreVersions/V1", version_with_app("IN_REVIEW"))
+        .await;
+    for route in [
+        "/build",
+        "/appStoreVersionPhasedRelease",
+        "/appStoreReviewDetail",
+    ] {
+        h.mock_get(
+            &format!("/v1/appStoreVersions/V1{route}"),
+            json!({ "data": null }),
+        )
+        .await;
+    }
+    h.mock_get(
+        "/v1/reviewSubmissions",
+        json!({
+            "data": [{
+                "type": "reviewSubmissions", "id": "rs1",
+                "attributes": { "state": "WAITING_FOR_REVIEW" },
+                "relationships": { "appStoreVersionForReview": { "data": { "type": "appStoreVersions", "id": "V1" } } }
+            }],
+            "included": [{ "type": "appStoreVersions", "id": "V1", "attributes": { "versionString": "1.4.0" } }]
+        }),
+    )
+    .await;
+    let res = h
+        .call(
+            "get_app_store_version_status",
+            json!({ "version_id": "V1" }),
+        )
+        .await;
+    assert_eq!(payload(&res)["submission"]["id"], "rs1");
 }
 
 #[tokio::test]
@@ -427,7 +515,6 @@ async fn get_app_store_version_status_treats_an_empty_data_as_null() {
     for route in [
         "",
         "/build",
-        "/appStoreVersionSubmission",
         "/appStoreVersionPhasedRelease",
         "/appStoreReviewDetail",
     ] {
@@ -447,6 +534,7 @@ async fn get_app_store_version_status_treats_an_empty_data_as_null() {
         text(&res),
         r#"{"version":null,"build":null,"submission":null,"phasedRelease":null,"reviewDetail":null}"#
     );
+    assert_eq!(h.requests().await.len(), 4);
 }
 
 #[tokio::test]
@@ -469,12 +557,7 @@ async fn get_app_store_version_status_surfaces_non_404_failures() {
 #[tokio::test]
 async fn get_app_store_version_status_fails_when_only_one_sub_resource_errors() {
     let h = setup(metadata::register).await;
-    for route in [
-        "",
-        "/build",
-        "/appStoreVersionSubmission",
-        "/appStoreReviewDetail",
-    ] {
+    for route in ["", "/build", "/appStoreReviewDetail"] {
         Mock::given(method("GET"))
             .and(path(format!("/v1/appStoreVersions/V1{route}")))
             .respond_with(ResponseTemplate::new(404).set_body_string("{}"))

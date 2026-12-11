@@ -10,9 +10,10 @@ use testflight_mcp::tools::analytics;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, ResponseTemplate};
 
-const NAMES: [&str; 6] = [
+const NAMES: [&str; 7] = [
     "create_analytics_report_request",
     "list_analytics_reports",
+    "list_analytics_report_instances",
     "list_analytics_report_segments",
     "download_analytics_report_segment",
     "download_sales_report",
@@ -174,10 +175,38 @@ async fn list_analytics_reports_flattens_reports_and_omits_the_category_by_defau
 }
 
 #[tokio::test]
+async fn list_analytics_report_instances_filters_and_returns_the_instances() {
+    let h = setup(analytics::register).await;
+    h.mock_get(
+        "/v1/analyticsReports/rep1/instances",
+        json!({ "data": [
+            { "type": "analyticsReportInstances", "id": "i1", "attributes": { "granularity": "DAILY", "processingDate": "2026-06-01" } }
+        ] }),
+    )
+    .await;
+    let res = h
+        .call(
+            "list_analytics_report_instances",
+            json!({ "report_id": "rep1", "granularity": "DAILY", "processing_date": "2026-06-01" }),
+        )
+        .await;
+    let requests = h.requests().await;
+    assert_eq!(requests[0].param("limit"), Some("100"));
+    assert_eq!(requests[0].param("filter[granularity]"), Some("DAILY"));
+    assert_eq!(
+        requests[0].param("filter[processingDate]"),
+        Some("2026-06-01")
+    );
+    let payload = payload(&res);
+    assert_eq!(payload["count"], 1);
+    assert_eq!(payload["instances"][0]["id"], "i1");
+}
+
+#[tokio::test]
 async fn list_analytics_report_segments_returns_the_segments() {
     let h = setup(analytics::register).await;
     h.mock_get(
-        "/v1/analyticsReports/rep1/segments",
+        "/v1/analyticsReportInstances/inst1/segments",
         json!({ "data": [
             { "type": "analyticsReportSegments", "id": "s1", "attributes": { "url": "https://seg/1", "sizeInBytes": 10 } },
             { "type": "analyticsReportSegments", "id": "s2", "attributes": { "url": 5 } }
@@ -187,7 +216,7 @@ async fn list_analytics_report_segments_returns_the_segments() {
     let res = h
         .call(
             "list_analytics_report_segments",
-            json!({ "report_id": "rep1" }),
+            json!({ "instance_id": "inst1" }),
         )
         .await;
     assert_eq!(h.requests().await[0].param("limit"), Some("100"));
@@ -201,14 +230,14 @@ async fn download_analytics_report_segment_decompresses_a_segment_listed_beforeh
     let h = setup(analytics::register).await;
     let url = format!("{}/seg/1", h.server.uri());
     h.mock_get(
-        "/v1/analyticsReports/rep1/segments",
+        "/v1/analyticsReportInstances/inst1/segments",
         json!({ "data": [{ "type": "analyticsReportSegments", "id": "s1", "attributes": { "url": url } }] }),
     )
     .await;
     mock_gzip(&h, "/seg/1", "date,units\n2026-06-01,5\n").await;
     h.call(
         "list_analytics_report_segments",
-        json!({ "report_id": "rep1" }),
+        json!({ "instance_id": "inst1" }),
     )
     .await;
     let res = h
@@ -229,7 +258,7 @@ async fn download_analytics_report_segment_passes_plain_text_through() {
     let h = setup(analytics::register).await;
     let url = format!("{}/seg/plain", h.server.uri());
     h.mock_get(
-        "/v1/analyticsReports/rep1/segments",
+        "/v1/analyticsReportInstances/inst1/segments",
         json!({ "data": [{ "type": "analyticsReportSegments", "id": "s1", "attributes": { "url": url } }] }),
     )
     .await;
@@ -240,7 +269,7 @@ async fn download_analytics_report_segment_passes_plain_text_through() {
         .await;
     h.call(
         "list_analytics_report_segments",
-        json!({ "report_id": "rep1" }),
+        json!({ "instance_id": "inst1" }),
     )
     .await;
     let res = h
@@ -274,13 +303,13 @@ async fn download_analytics_report_segment_refuses_a_url_apple_never_returned() 
 async fn download_analytics_report_segment_does_not_treat_a_listed_url_as_a_prefix_match() {
     let h = setup(analytics::register).await;
     h.mock_get(
-        "/v1/analyticsReports/rep1/segments",
+        "/v1/analyticsReportInstances/inst1/segments",
         json!({ "data": [{ "type": "analyticsReportSegments", "id": "s1", "attributes": { "url": "https://seg/1" } }] }),
     )
     .await;
     h.call(
         "list_analytics_report_segments",
-        json!({ "report_id": "rep1" }),
+        json!({ "instance_id": "inst1" }),
     )
     .await;
     let res = h
@@ -298,14 +327,14 @@ async fn download_analytics_report_segment_reports_a_failed_download() {
     let h = setup(analytics::register).await;
     let url = format!("{}/seg/gone", h.server.uri());
     h.mock_get(
-        "/v1/analyticsReports/rep1/segments",
+        "/v1/analyticsReportInstances/inst1/segments",
         json!({ "data": [{ "type": "analyticsReportSegments", "id": "s1", "attributes": { "url": url } }] }),
     )
     .await;
     h.mock_status("/seg/gone", 403, "expired").await;
     h.call(
         "list_analytics_report_segments",
-        json!({ "report_id": "rep1" }),
+        json!({ "instance_id": "inst1" }),
     )
     .await;
     let res = h
@@ -526,13 +555,13 @@ async fn rejects_invalid_arguments_before_any_request() {
 async fn download_analytics_report_segment_reports_an_unparseable_listed_url() {
     let h = setup(analytics::register).await;
     h.mock_get(
-        "/v1/analyticsReports/rep1/segments",
+        "/v1/analyticsReportInstances/inst1/segments",
         json!({ "data": [{ "type": "analyticsReportSegments", "id": "s1", "attributes": { "url": "not a url" } }] }),
     )
     .await;
     h.call(
         "list_analytics_report_segments",
-        json!({ "report_id": "rep1" }),
+        json!({ "instance_id": "inst1" }),
     )
     .await;
     let res = h

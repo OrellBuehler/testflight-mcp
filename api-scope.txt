@@ -59,6 +59,7 @@ GET /v1/*/relationships/*
 /v1/appStoreVersions/{id}/appStoreVersionExperiments*
 /v1/appStoreVersions/{id}/gameCenterAppVersion
 /v1/appStoreVersions/{id}/routingAppCoverage
+/v1/appStoreVersions/{id}/appStoreVersionSubmission
 /v1/apps/{id}/appStoreVersionExperimentsV2
 /v1/certificates/{id}/passTypeId
 
@@ -91,11 +92,9 @@ DELETE /v1/endUserLicenseAgreements/{id}
 DELETE /v1/reviewSubmissionItems/{id}
 GET /v1/accessibilityDeclarations/{id}
 GET /v1/analyticsReportInstances/{id}
-GET /v1/analyticsReportInstances/{id}/segments
 GET /v1/analyticsReportRequests/{id}
 GET /v1/analyticsReportSegments/{id}
 GET /v1/analyticsReports/{id}
-GET /v1/analyticsReports/{id}/instances
 GET /v1/appAssetLibraries/{id}
 GET /v1/appAssetLibraries/{id}/images
 GET /v1/appAssetLibraries/{id}/videos
@@ -264,7 +263,3 @@ POST /v1/endUserLicenseAgreements
 
 [spec gaps]
 # real contract violations of existing tools, kept here until they are fixed
-# the report is fetched through analyticsReports/{id}/instances, then analyticsReportInstances/{id}/segments
-list_analytics_report_segments: GET /v1/analyticsReports/rep1/segments is not in the spec
-# deprecated by Apple in favour of reviewSubmissions
-get_app_store_version_status: GET /v1/appStoreVersions/{id}/appStoreVersionSubmission is deprecated
