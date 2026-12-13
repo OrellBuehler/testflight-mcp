@@ -77,7 +77,9 @@ fn decodes_metadata_entitlements_and_certificates() {
         json!({
             "serialNumber": FIXTURE_CERTIFICATE_SERIAL,
             "commonName": "Test Distribution: Example (TEAM000000)",
-            "validTo": "2036-11-18T16:15:07.000Z"
+            "validTo": "2036-11-18T16:15:07.000Z",
+            "sha1": "404E3103BB87A9F1EB04C267A4B1CC78FF50FF73",
+            "sha256": "D471B2EA25FF03114DE63DA4EAB98C65FE91B8A49EBF6D959C9AECB89E6CE506"
         }),
     );
     let sha1 = certificates[0]["sha1"].as_str().unwrap();
