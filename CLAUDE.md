@@ -182,8 +182,9 @@ builds the server with `server.rs:create_server` and serves it over stdio with `
   out of every `fields[...]` list; don't add it back. `update_beta_app_review_detail` and
   `update_app_store_review_detail` take it as write-only input and drop it from the response before
   returning.
-- **Versions:** `Cargo.toml` and `package.json` must carry the same version
-  (`scripts/check-npm-package.sh` and CI check it).
+- **Versions:** the committed version is the placeholder `0.0.0` in `Cargo.toml`, `Cargo.lock` and
+  `package.json`; never bump it. A release stamps the real version at build time with
+  `scripts/set-version.sh X.Y.Z` (`scripts/check-npm-package.sh` checks both files agree).
 
 ## Tests
 
@@ -240,7 +241,15 @@ filled by CI (`linux-x64`, `linux-arm64` as static musl builds, `darwin-x64`, `d
 `binaries/linux-x64/testflight-mcp` (the directory for your platform) and run
 `scripts/check-npm-package.sh`; delete `binaries/` afterwards.
 
-`publish.yml` (GitHub release or manual dispatch) builds all targets through `build.yml`, lays the
-artifacts out under `binaries/`, tests, publishes to npm with trusted publishing (skipping a version
-already on npm) and, for releases, attaches the binaries and `SHA256SUMS` to the release. Every
+## Releasing
+
+Actions > Publish > Run workflow > version (or `gh workflow run publish.yml -f version=X.Y.Z`),
+from `main`. It builds all targets through `build.yml` with that version, lays the artifacts out under
+`binaries/`, tests, publishes to npm with trusted publishing (retried on Sigstore flakes), then
+creates the tag `vX.Y.Z` and the GitHub release with the binaries and `SHA256SUMS`. After publishing
+it installs the package with `npx` on Linux, macOS and Windows and checks `initialize` and
+`tools/list` (`scripts/smoke-test.mjs`). Tick `dry_run` to build, test, `npm publish --dry-run` and
+smoke-test the packed tarball without publishing. Drafting a release in the GitHub UI also publishes
+(version = tag without the `v`). Dependabot patch and minor PRs merge themselves once CI passes
+(`dependabot-automerge.yml`). Every
 action is pinned to a full commit SHA with the version as a trailing comment.
