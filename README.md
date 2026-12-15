@@ -181,7 +181,7 @@ Every tool carries MCP annotations (`readOnlyHint`, `destructiveHint`, `idempote
 
 ## Usage with Claude Code
 
-Add the server to `~/.claude/settings.json` (or a project `.mcp.json`):
+Add the server to a project `.mcp.json`, or under `mcpServers` in `~/.claude.json`:
 
 ```json
 {
