@@ -23,23 +23,89 @@ replying to customer reviews, and submitting Mac software to Apple's notary serv
 > browser, no internal `iris` API) and does **not** send email to testers. Some third-party
 > TestFlight servers do; this one stays on the supported API.
 
+## Why Rust
+
+The server is written in Rust (ported from TypeScript in 0.10.0). Compared with the Node.js version
+it replaced, the binary needs less memory and has less overhead: there is no JavaScript runtime to
+start and no `node_modules` to install. This matters because every MCP client session starts its
+own copy of the server, so the cost of one process is paid once per open session.
+
+Measured with the last Node release (0.9.2) and the Rust server (`main` shortly after 0.11.1):
+
+|                                        | Node 0.9.2      | Rust               |
+| -------------------------------------- | --------------- | ------------------ |
+| Start until the answer to `initialize` | 299 ms          | 2 ms               |
+| Resident memory after `tools/list`     | 76 MB           | 5 MB               |
+| Size on disk                           | 30 MB installed | 4.0 MB, one binary |
+
+One machine (Ryzen 7 5800X3D, Linux x64, Node 22.17), median of 5 runs, December 2026. Start time
+runs from process start to the answer to the MCP `initialize` request; memory is the resident set
+size (RSS) after `tools/list`. Both versions were started directly, without `npx`. These figures
+measure startup and memory, not the speed of tool calls. The memory figures are for a freshly
+started server.
+
+These savings apply when the MCP client runs the binary itself, as it does with `cargo install` or a
+prebuilt download. `npx` keeps an npm process and a small Node launcher running next to the server
+for the whole session, and it takes longer to start. Measured with the sibling package
+[homeassistant-mcp](https://github.com/OrellBuehler/homeassistant-mcp), which uses the same
+launcher, that came to about 175 MB resident in total (npm about 125 MB, the launcher about 45 MB,
+the server about 4 MB) and 1 to 2 seconds to start. That was not measured for testflight-mcp
+itself. So `npx` is the convenient option and the binary is the lean one.
+
 ## Install
 
-The server is a single native binary. Pick one of three ways to get it.
+There are three ways to run the same server. `npx` is the quickest to set up and needs only Node. A
+cargo-installed or downloaded binary is the lean one (see [Why Rust](#why-rust)).
 
-**npx** (needs Node 18 or newer; the npm package
-[`@orellbuehler/testflight-mcp`](https://www.npmjs.com/package/@orellbuehler/testflight-mcp) bundles the
-binaries for Linux x64 and arm64 (static musl), macOS x64 and arm64, and Windows x64):
+Every variant registers the read-only tools; add `--env ASC_ALLOW_WRITES=true` to the
+`claude mcp add` command to also register the write tools. For any other MCP client, run the
+binary (or `npx -y @orellbuehler/testflight-mcp@latest`) with the env vars below set.
+
+### npx
+
+Needs Node 18 or newer and no Rust toolchain. The npm package
+[`@orellbuehler/testflight-mcp`](https://www.npmjs.com/package/@orellbuehler/testflight-mcp)
+bundles the binaries for Linux x64 and arm64 (static musl), macOS x64 and arm64, and Windows x64.
 
 ```bash
 claude mcp add testflight \
   --env ASC_KEY_ID=ABCD123456 \
   --env ASC_ISSUER_ID=12a3b456-7890-1234-5678-9abcdef01234 \
   --env ASC_PRIVATE_KEY_PATH=/path/to/AuthKey_ABCD123456.p8 \
-  -- npx -y @orellbuehler/testflight-mcp
+  -- npx -y @orellbuehler/testflight-mcp@latest
 ```
 
-**Prebuilt binary:** download `testflight-mcp-<platform>-<arch>` (`.exe` on Windows) from the
+`-y` skips npx's confirmation prompt, and `@latest` makes npx pick up new releases. To stay on one
+release, pin it (`@orellbuehler/testflight-mcp@X.Y.Z`) and change the number when you want to update.
+
+### cargo install
+
+Needs a current stable Rust toolchain (edition 2024).
+The package is not on crates.io, so install it from git:
+
+```bash
+cargo install --git https://github.com/OrellBuehler/testflight-mcp
+```
+
+This builds the server and puts `testflight-mcp` in `~/.cargo/bin`. Without `--tag` it installs the
+current `main`; add `--tag vX.Y.Z` to install a release instead. To update, run the command again,
+adding `--force` if cargo says the package is already installed. A build from git reports version
+0.0.0, because the real version is stamped only into release builds.
+
+MCP clients may not have `~/.cargo/bin` on their `PATH`, so register the binary by its absolute
+path (your shell expands `$HOME`):
+
+```bash
+claude mcp add testflight \
+  --env ASC_KEY_ID=ABCD123456 \
+  --env ASC_ISSUER_ID=12a3b456-7890-1234-5678-9abcdef01234 \
+  --env ASC_PRIVATE_KEY_PATH=/path/to/AuthKey_ABCD123456.p8 \
+  -- "$HOME/.cargo/bin/testflight-mcp"
+```
+
+### Prebuilt binary
+
+Download `testflight-mcp-<platform>-<arch>` (`.exe` on Windows) from the
 [GitHub Releases](https://github.com/OrellBuehler/testflight-mcp/releases) page, check it against
 `SHA256SUMS`, make it executable (`chmod +x`) and register the path:
 
@@ -51,17 +117,7 @@ claude mcp add testflight \
   -- /path/to/testflight-mcp
 ```
 
-**From source** (needs a current stable Rust toolchain, edition 2024):
-
-```bash
-cargo install --git https://github.com/OrellBuehler/testflight-mcp
-```
-
-This puts `testflight-mcp` in `~/.cargo/bin`.
-
-For any other MCP client, run the binary (or `npx -y @orellbuehler/testflight-mcp`) with the env vars
-below set. Every variant registers the read-only tools; add `--env ASC_ALLOW_WRITES=true` to also
-register the write tools.
+To update, download the new release.
 
 ## Getting an API key
 
@@ -106,7 +162,7 @@ separate MCP server entry that you enable for that task:
   "mcpServers": {
     "testflight-writes": {
       "command": "npx",
-      "args": ["-y", "@orellbuehler/testflight-mcp"],
+      "args": ["-y", "@orellbuehler/testflight-mcp@latest"],
       "env": {
         "ASC_KEY_ID": "ABCD123456",
         "ASC_ISSUER_ID": "12a3b456-7890-1234-5678-9abcdef01234",
@@ -142,10 +198,12 @@ Add the server to `~/.claude/settings.json` (or a project `.mcp.json`):
 }
 ```
 
-Pointing `command` straight at the binary avoids the Node launcher process that `npx` keeps running
-next to it. To use npm instead, set `"command": "npx"` and
-`"args": ["-y", "@orellbuehler/testflight-mcp"]`. Restart Claude Code and verify with
-`claude mcp list` (should show `testflight ✓ connected`) or `/mcp` inside a session.
+`command` is the absolute path of the binary, from `cargo install` (write out
+`~/.cargo/bin/testflight-mcp` in full) or from a download. Running it directly avoids the Node
+launcher process that `npx` keeps running next to the server (see [Why Rust](#why-rust)). To use npx
+instead, set `"command": "npx"` and `"args": ["-y", "@orellbuehler/testflight-mcp@latest"]`. Restart
+Claude Code and verify with `claude mcp list` (should show `testflight ✓ connected`) or `/mcp`
+inside a session.
 
 ### Example prompts
 
