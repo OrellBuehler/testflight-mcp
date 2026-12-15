@@ -89,7 +89,7 @@ cargo install --git https://github.com/OrellBuehler/testflight-mcp
 
 This builds the server and puts `testflight-mcp` in `~/.cargo/bin`. Without `--tag` it installs the
 current `main`; add `--tag vX.Y.Z` to install a release instead. To update, run the command again,
-adding `--force` if cargo says the package is already installed. A build from git reports version
+adding `--force` if cargo says the package is already installed. A build from git can report version
 0.0.0, because the real version is stamped only into release builds.
 
 MCP clients may not have `~/.cargo/bin` on their `PATH`, so register the binary by its absolute
